@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: Apache-2.0
+
+#if canImport(NIOPosix)
+import FP
+import NIOCore
+import NIOPosix
+import ReactiveConcurrency
+import UDP
+
+/// The effects the SwiftNIO UDP transport needs, supplied at the application's boundary through `Reader`.
+public struct UDPNIOWorld: Sendable {
+    /// The event loop group sockets run on. The application owns its lifecycle.
+    public let group: any EventLoopGroup
+
+    /// Creates a world.
+    /// - Parameter group: The event loop group sockets run on.
+    public init(group: any EventLoopGroup) {
+        self.group = group
+    }
+}
+
+public extension UDPTransport {
+    /// UDP over SwiftNIO (Apple platforms, Linux, Android).
+    ///
+    /// Every subscription to `bind` opens a new datagram channel. Inbound datagrams are buffered
+    /// from the moment the channel is active, so nothing is lost before `UDPSocket/receive` is
+    /// subscribed. Multicast groups are joined on the interface the system picks for the group.
+    ///
+    /// ```swift
+    /// let world = UDPNIOWorld(group: MultiThreadedEventLoopGroup(numberOfThreads: 1))
+    /// let udp = UDPTransport.nio.runReader(world)
+    /// ```
+    static var nio: Reader<UDPNIOWorld, UDPTransport> {
+        Reader { world in
+            UDPTransport { binding in
+                .future { () async -> Result<UDPSocket, UDPError> in
+                    await openSocket(binding, group: world.group)
+                }
+            }
+        }
+    }
+}
+
+private func openSocket(_ binding: UDPBinding, group: any EventLoopGroup) async -> Result<UDPSocket, UDPError> {
+    let (inbound, sink) = AsyncStream<Result<Datagram, UDPError>>.makeStream()
+    let reuse: SocketOptionValue = binding.reuseAddress ? 1 : 0
+    let bootstrap = DatagramBootstrap(group: group)
+        .channelOption(ChannelOptions.socketOption(.so_reuseaddr), value: reuse)
+        .channelOption(ChannelOptions.socketOption(.so_reuseport), value: reuse)
+        .channelOption(ChannelOptions.socketOption(.so_broadcast), value: binding.broadcast ? 1 : 0)
+        .channelInitializer { channel in
+            channel.eventLoop.makeCompletedFuture {
+                try channel.pipeline.syncOperations.addHandler(InboundDatagrams(sink))
+            }
+        }
+    let channel: any Channel
+    do {
+        channel = try await bootstrap.bind(host: binding.host, port: Int(binding.port)).get()
+    } catch {
+        return .failure(.bindFailed(String(describing: error)))
+    }
+    switch await configureMulticast(binding.multicast, on: channel) {
+    case .success:
+        return .success(udpSocket(channel, inbound: inbound))
+    case let .failure(error):
+        try? await channel.close()
+        return .failure(error)
+    }
+}
+
+private func configureMulticast(_ multicast: UDPMulticast?, on channel: any Channel) async -> Result<Void, UDPError> {
+    guard let multicast else { return .success(()) }
+    guard let multicastChannel = channel as? any MulticastChannel else {
+        return .failure(.joinFailed("the channel does not support multicast"))
+    }
+    do {
+        try await channel.setOption(ChannelOptions.ipOption(.ip_multicast_ttl), value: SocketOptionValue(multicast.ttl)).get()
+        try await channel.setOption(ChannelOptions.ipOption(.ip_multicast_loop), value: multicast.loopback ? 1 : 0).get()
+        for group in multicast.groups {
+            try await multicastChannel.joinGroup(SocketAddress(ipAddress: group, port: 0)).get()
+        }
+        return .success(())
+    } catch {
+        return .failure(.joinFailed(String(describing: error)))
+    }
+}
+
+private func udpSocket(_ channel: any Channel, inbound: AsyncStream<Result<Datagram, UDPError>>) -> UDPSocket {
+    UDPSocket(
+        localPort: channel.localAddress?.port.flatMap(UInt16.init(exactly:)) ?? 0,
+        receive: Publisher<Datagram, UDPError> { continuation async throws(UDPError) in
+            await withTaskCancellationHandler {
+                for await event in inbound {
+                    switch event {
+                    case let .success(datagram): continuation.yield(datagram)
+                    case let .failure(error): return continuation.fail(error)
+                    }
+                }
+                continuation.finish()
+            } onCancel: {
+                channel.close(promise: nil)
+            }
+        },
+        send: { datagram in
+            .future { () async -> Result<Void, UDPError> in
+                do {
+                    let remote = try SocketAddress(ipAddress: datagram.remote.host, port: Int(datagram.remote.port))
+                    let envelope = AddressedEnvelope(remoteAddress: remote, data: ByteBuffer(bytes: datagram.payload))
+                    try await channel.writeAndFlush(envelope).get()
+                    return .success(())
+                } catch {
+                    return .failure(.sendFailed(String(describing: error)))
+                }
+            }
+        },
+        close: {
+            Publisher<Void, Never> { continuation async throws(Never) in
+                channel.close(promise: nil)
+                continuation.yield(())
+            }
+        }
+    )
+}
+
+/// Forwards every inbound datagram to an `AsyncStream`, then finishes it when the channel goes inactive.
+private final class InboundDatagrams: ChannelInboundHandler, Sendable {
+    typealias InboundIn = AddressedEnvelope<ByteBuffer>
+
+    private let sink: AsyncStream<Result<Datagram, UDPError>>.Continuation
+
+    init(_ sink: AsyncStream<Result<Datagram, UDPError>>.Continuation) {
+        self.sink = sink
+    }
+
+    func channelRead(context: ChannelHandlerContext, data: NIOAny) {
+        var envelope = unwrapInboundIn(data)
+        let remote = UDPEndpoint(
+            host: envelope.remoteAddress.ipAddress ?? "",
+            port: envelope.remoteAddress.port.flatMap(UInt16.init(exactly:)) ?? 0
+        )
+        sink.yield(.success(Datagram(remote: remote, payload: envelope.data.readBytes(length: envelope.data.readableBytes) ?? [])))
+    }
+
+    func channelInactive(context: ChannelHandlerContext) {
+        sink.finish()
+        context.fireChannelInactive()
+    }
+
+    func errorCaught(context: ChannelHandlerContext, error: any Error) {
+        sink.yield(.failure(.receiveFailed(String(describing: error))))
+        sink.finish()
+        context.close(promise: nil)
+    }
+}
+#endif
