@@ -1,13 +1,13 @@
 # ``RTP``
 
 RTP data packets (RFC 3550): a pure packet model and codec, a sender state machine, wrap-aware
-sequence comparison, and length-prefixed framing for stream transports (RFC 4571). Every platform.
+sequence comparison, length-prefixed framing for stream transports (RFC 4571), and a UDP sender.
+Every platform; sending needs a `UDPTransport`.
 
 ## Overview
 
-Nothing here opens a socket or reads a clock. Send the bytes over a `UDPTransport` or a TCP
-connection; RTCP and profile-specific packets (such as AirPlay's control and sync packets) belong
-to the protocol built on top.
+Everything but ``RTPSession`` is pure: no sockets, no clocks. Profile-specific packets (such as
+AirPlay's control and sync packets) belong to the protocol built on top.
 
 ### Packets
 
@@ -41,6 +41,22 @@ var rng = SystemRandomNumberGenerator()
 let start = RTPSenderState.random(payloadType: 96).run(&rng)
 
 let (packet, next) = RTPSender.next(frame, frames: 352).runStateful(start)
+```
+
+### Sending over UDP
+
+``RTPSession/send(_:to:binding:start:pacing:)`` runs the sender over the transport and clock of an
+``RTPWorld``, supplied through `Reader`. Each ``RTPMedia`` chunk becomes the next packet. With
+``RTPPacing`` each packet waits for its media time (the frames before it at the clock rate);
+without, packets go out as fast as the media arrives. A packet that fails to encode or send comes
+out as an ``RTPSendDiagnostic`` and the stream goes on; ``RTPSendError`` is kept for the socket.
+The socket opens on subscription and closes when the media ends or the subscription is cancelled.
+
+```swift
+let world = RTPWorld(transport: UDPTransport.nio.runReader(udp), clock: ContinuousClock().eraseToAnyClock())
+
+RTPSession.send(media, to: UDPEndpoint(host: "192.168.1.20", port: 6_000), binding: anyPort, start: start, pacing: RTPPacing(clockRate: 44_100))
+    .runReader(world) // Publisher<Either<RTPSendDiagnostic, RTPPacket>, RTPSendError>
 ```
 
 ### Receiving
@@ -86,6 +102,15 @@ chunk completes and keeps the rest for the next chunk.
 - ``RTPSender``
 - ``RTPSenderState``
 - ``RTPSerial``
+
+### Sending over UDP
+
+- ``RTPSession``
+- ``RTPWorld``
+- ``RTPMedia``
+- ``RTPPacing``
+- ``RTPSendDiagnostic``
+- ``RTPSendError``
 
 ### Stream framing
 

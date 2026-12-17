@@ -155,9 +155,11 @@ let package = Package(
             name: "RTP",
             dependencies: [
                 "Core",
+                "UDP",
                 .product(name: "FP", package: "FP"),
                 .product(name: "FPMacros", package: "FP"),
-            ]
+                .product(name: "Hourglass", package: "Hourglass"),
+            ] + rc
         ),
         .target(
             name: "MQTT",
@@ -292,8 +294,10 @@ let package = Package(
             dependencies: [
                 "Core",
                 "RTP",
+                "UDP",
                 .product(name: "FP", package: "FP"),
-            ]
+                .product(name: "Hourglass", package: "Hourglass"),
+            ] + rc
         ),
         .testTarget(
             name: "UDPNIOTests",

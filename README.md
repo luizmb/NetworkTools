@@ -47,7 +47,7 @@ Android on an emulator, Windows); ❌ means the product does nothing there.
 | **UDP** | ✅ | ✅ | ✅ | ✅ | Transport abstraction — pure |
 | **UDPNIO** | ✅ | ✅ | ✅ | ❌ | swift-nio UDP: unicast, broadcast, multicast |
 | **MDNS** | ✅ | ✅ | ✅ | ✅ | DNS codec and querier — pure; sockets need a `UDPTransport` (none runs on Windows yet) |
-| **RTP** | ✅ | ✅ | ✅ | ✅ | Packet codec, sender, framing — pure |
+| **RTP** | ✅ | ✅ | ✅ | ✅ | Packet codec, sender, framing — pure; `RTPSession` sends over a `UDPTransport` (none runs on Windows yet) |
 | **MQTT** | ✅ | ✅ | ✅ | ✅ | Packet model, codec, topic matching — pure |
 | **MQTTClient** | ✅ | ✅ | ✅ | ❌ | Connecting needs a transport below; none runs on Windows yet |
 | **MQTTBroker** | ✅ | ✅ | ✅ | ❌ | Accepting needs a listener below; none runs on Windows yet |
@@ -760,9 +760,9 @@ never end a browse; `MDNSError` is kept for a socket that can't open or a resolv
 
 ## RTP
 
-RTP data packets (RFC 3550), with no sockets and no clocks: send the bytes over a `UDPTransport` or
-a TCP connection. Protocol-specific packets (RTCP, AirPlay's control and sync packets) belong to the
-protocol built on top.
+RTP data packets (RFC 3550): a pure codec, sender and framing, plus `RTPSession`, which sends over a
+`UDPTransport`. Profile-specific packets (AirPlay's control and sync packets) belong to the protocol
+built on top.
 
 ```swift
 import RTP
@@ -782,6 +782,11 @@ RTPSerial.isNewer(UInt16(0), than: 65_535)   // true
 
 // TCP: 16-bit length-prefixed frames, fed chunk by chunk.
 let (frames, buffer) = RTPFraming.rfc4571.feed(chunk).runStateful(RTPFrameBuffer())
+
+// UDP: each RTPMedia chunk becomes the next packet; optional pacing at the media clock rate.
+RTPSession.send(media, to: receiver, binding: anyPort, start: start, pacing: RTPPacing(clockRate: 44_100))
+    .runReader(RTPWorld(transport: transport, clock: ContinuousClock().eraseToAnyClock()))
+    // Publisher<Either<RTPSendDiagnostic, RTPPacket>, RTPSendError>
 ```
 
 - `RTPPacket` stores only what varies. The version is always 2; the padding bit, extension bit and
