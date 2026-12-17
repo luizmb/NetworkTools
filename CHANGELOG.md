@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `BonjourService` browses and resolves on Linux and Android: `bonjourBrowserStream(serviceType:domain:params:)` and
+  `bonjourResolve(_:timeout:params:)` emit the same events as on Apple, over `MDNS` and `UDPNIO`
+  (`BonjourParameters.nio(_:clock:)`). Advertising is still Apple-only.
+- `MDNS`: a pure Swift mDNS / DNS-SD querier (RFC 6762/6763). `DNSMessage` codec as `Convert` values (name
+  compression, unknown record types kept), `MDNSQuerier` as a `Stateful` state machine (record cache, TTL expiry,
+  goodbyes, cache-flush, query backoff, known-answer suppression), and `MDNS.browse` / `MDNS.resolve` sessions over a
+  `UDPTransport` and a Hourglass clock, reporting non-fatal problems as `MDNSDiagnostic` values. New dependency:
+  Hourglass.
+- `UDP`: a protocol-neutral UDP transport (`UDPTransport`, `UDPSocket`, `Datagram`, `UDPBinding` with reuse,
+  broadcast and multicast). `UDPNIO`: its SwiftNIO backend, `UDPTransport.nio` over a `UDPNIOWorld`.
 - `wss://` for the swift-nio WebSocket: `WebSocketConnection.nio(…, tls:)` and `Listener.nioWebSocket(…, tls:)` take a
   swift-nio-ssl `TLSConfiguration` (`nil` for plain `ws://`).
 - TLS for `Transport.nio` and `Listener.nio` (swift-nio-ssl `TLSConfiguration`). New dependency: swift-nio-ssl.
