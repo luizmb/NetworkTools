@@ -24,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   running instead of on the calling thread's, which never ran.
 
 ### Added
+- `RTP`: RTP data packets (RFC 3550). `RTPPacket` codec as `Convert` values with `RTPDecodingError` /
+  `RTPEncodingError`; `RTPSender`, a `Stateful` sender with wrapping sequence numbers and timestamps and a random start
+  from FP's `Gen`; `RTPSerial` wrap-aware comparison; `RTPFraming` length-prefixed stream framing (RFC 4571, and the
+  inclusive-length variant AirPlay 2 buffered audio uses). Tested against a stream captured from FFmpeg. Uses FP's
+  `FPMacros` (`@Lenses`, `@Prisms`).
 - `BonjourService` browses and resolves on Linux and Android: `bonjourBrowserStream(serviceType:domain:configuration:)` and
   `bonjourResolve(_:timeout:configuration:)` emit the same events as on Apple, over `MDNS` and `UDPNIO`, as
   `Reader<BonjourWorld, Publisher<…>>` (`BonjourWorld.nio(_:clock:)`). Advertising is still Apple-only.

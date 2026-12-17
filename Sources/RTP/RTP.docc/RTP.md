@@ -1,0 +1,94 @@
+# ``RTP``
+
+RTP data packets (RFC 3550): a pure packet model and codec, a sender state machine, wrap-aware
+sequence comparison, and length-prefixed framing for stream transports (RFC 4571). Every platform.
+
+## Overview
+
+Nothing here opens a socket or reads a clock. Send the bytes over a `UDPTransport` or a TCP
+connection; RTCP and profile-specific packets (such as AirPlay's control and sync packets) belong
+to the protocol built on top.
+
+### Packets
+
+``RTPPacket`` stores only what can vary: the version is always 2, and the padding bit, extension
+bit and CSRC count follow from ``RTPPacket/paddingLength``, ``RTPPacket/headerExtension`` and
+``RTPPacket/csrcs``. ``RTPPacket/decoder`` and ``RTPPacket/encoder`` are `Convert` values; the first
+two octets go through ``RTPHeaderBits/iso``.
+
+```swift
+let packet = RTPPacket(payloadType: 96, sequenceNumber: 1, timestamp: 352, ssrc: 0x1234_5678, payload: audio)
+
+packet.encode()          // Result<[UInt8], RTPEncodingError>
+RTPPacket.decode(bytes)  // Result<RTPPacket, RTPDecodingError>
+packet.with(marker: true)
+RTPPacket.lens.payload   // Lens<RTPPacket, [UInt8]>
+```
+
+Decoding fails with ``RTPDecodingError``: a truncated header, CSRC list or extension, a version
+other than 2, or a padding count of zero or longer than the packet. Encoding fails with
+``RTPEncodingError`` when a field doesn't fit its wire width.
+
+### Sending
+
+``RTPSender/next(_:frames:marker:)`` is a `Stateful<RTPSenderState, RTPPacket>`: it builds the next
+packet, then moves the sequence number on by one and the timestamp by the frames the payload covers,
+both wrapping around. The random start RFC 3550 asks for is a `Gen`, run against the generator the
+application supplies:
+
+```swift
+var rng = SystemRandomNumberGenerator()
+let start = RTPSenderState.random(payloadType: 96).run(&rng)
+
+let (packet, next) = RTPSender.next(frame, frames: 352).runStateful(start)
+```
+
+### Receiving
+
+``RTPSerial`` compares sequence numbers and timestamps the short way round the circle, so 0 comes
+after 65535.
+
+### Stream framing
+
+On TCP, each packet follows a 16-bit big-endian length. ``RTPFraming/rfc4571`` counts the packet
+only; ``RTPFraming/inclusiveLength`` counts the two length octets too, as AirPlay 2's buffered audio
+does. ``RTPFraming/feed(_:)`` is a `Stateful` over an ``RTPFrameBuffer``: it returns every frame a
+chunk completes and keeps the rest for the next chunk.
+
+## Sources
+
+- RFC 3550, *RTP: A Transport Protocol for Real-Time Applications* (§5.1, §5.3.1, §8).
+- RFC 4571, *Framing RTP and RTCP Packets over Connection-Oriented Transport*.
+- RFC 1982, *Serial Number Arithmetic*.
+- AirPlay's inclusive length: shairport-sync, `ap2_buffered_audio_processor.c` (commit 89d589f),
+  which subtracts 2 from each frame's length before reading it.
+- The test fixture is a stream captured from FFmpeg's RTP muxer.
+
+## Topics
+
+### Packets
+
+- ``RTPPacket``
+- ``RTPHeaderExtension``
+- ``RTPHeaderBits``
+
+### Codec
+
+- ``RTPWire``
+- ``RTPWriter``
+- ``RTPDecodingError``
+- ``RTPEncodingError``
+- ``RTPParser``
+- ``RTPEncoder``
+
+### Sending and receiving
+
+- ``RTPSender``
+- ``RTPSenderState``
+- ``RTPSerial``
+
+### Stream framing
+
+- ``RTPFraming``
+- ``RTPFrameBuffer``
+- ``RTPFramingError``
