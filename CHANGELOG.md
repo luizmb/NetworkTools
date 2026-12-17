@@ -29,7 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from FP's `Gen`; `RTPSerial` wrap-aware comparison; `RTPFraming` length-prefixed stream framing (RFC 4571, and the
   inclusive-length variant AirPlay 2 buffered audio uses); `RTPSession.send`, which sends a media stream over a
   `UDPTransport` with optional real-time pacing on a Hourglass clock, reporting per-packet failures as
-  `RTPSendDiagnostic`. Tested against a stream captured from FFmpeg. Uses FP's
+  `RTPSendDiagnostic`. Tested against a stream captured from FFmpeg.
+- RTCP in `RTP` (RFC 3550 §6): `RTCPCompound` codec for SR, RR, SDES, BYE and APP (other types kept raw), report
+  blocks with 24-bit signed loss through an `Iso`, `NTPTimestamp`, and `RTCPSenderStatistics` (a `Stateful` packet and
+  octet count that builds sender reports). The adaptive report interval (§6.3) is left to the caller. Uses FP's
   `FPMacros` (`@Lenses`, `@Prisms`).
 - `BonjourService` browses and resolves on Linux and Android: `bonjourBrowserStream(serviceType:domain:configuration:)` and
   `bonjourResolve(_:timeout:configuration:)` emit the same events as on Apple, over `MDNS` and `UDPNIO`, as

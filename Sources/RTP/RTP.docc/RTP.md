@@ -1,7 +1,8 @@
 # ``RTP``
 
-RTP data packets (RFC 3550): a pure packet model and codec, a sender state machine, wrap-aware
-sequence comparison, length-prefixed framing for stream transports (RFC 4571), and a UDP sender.
+RTP data packets and RTCP control packets (RFC 3550): pure codecs, a sender state machine,
+wrap-aware sequence comparison, length-prefixed framing for stream transports (RFC 4571), and a UDP
+sender.
 Every platform; sending needs a `UDPTransport`.
 
 ## Overview
@@ -59,6 +60,24 @@ RTPSession.send(media, to: UDPEndpoint(host: "192.168.1.20", port: 6_000), bindi
     .runReader(world) // Publisher<Either<RTPSendDiagnostic, RTPPacket>, RTPSendError>
 ```
 
+### RTCP
+
+``RTCPCompound`` decodes and encodes compound datagrams of ``RTCPPacket``s: sender reports
+(``RTCPSenderReport``), receiver reports (``RTCPReceiverReport``) with their ``RTCPReportBlock``s,
+source descriptions, BYE and APP. Other packet types (such as RFC 4585 feedback) are kept as
+``RTCPUnknownPacket``. Padding is removed when decoding and never written.
+
+A sender counts what it sends with ``RTCPSenderStatistics/count(_:)``, a `Stateful` step, and builds
+its report with ``RTCPSenderStatistics/senderReport(ssrc:at:rtpTimestamp:reports:)``. The caller
+reads the wall clock; ``NTPTimestamp/since1970(_:)`` only converts. RFC 3550's adaptive report
+interval (§6.3) is not implemented: send reports at the interval the profile asks for (5 s is the
+usual minimum).
+
+```swift
+let report = statistics.senderReport(ssrc: ssrc, at: .since1970(wallClock), rtpTimestamp: mediaTime)
+RTCPCompound.encode([.senderReport(report), .sourceDescription([RTCPSourceDescription(source: ssrc, items: [.text(RTCPSourceDescriptionItem.cname, "pi@studio")])])])
+```
+
 ### Receiving
 
 ``RTPSerial`` compares sequence numbers and timestamps the short way round the circle, so 0 comes
@@ -75,6 +94,7 @@ chunk completes and keeps the rest for the next chunk.
 
 - RFC 3550, *RTP: A Transport Protocol for Real-Time Applications* (§5.1, §5.3.1, §8).
 - RFC 4571, *Framing RTP and RTCP Packets over Connection-Oriented Transport*.
+- RTCP test fixtures are compound SR + SDES datagrams captured from the same FFmpeg muxer.
 - RFC 1982, *Serial Number Arithmetic*.
 - AirPlay's inclusive length: shairport-sync, `ap2_buffered_audio_processor.c` (commit 89d589f),
   which subtracts 2 from each frame's length before reading it.
@@ -112,6 +132,29 @@ chunk completes and keeps the rest for the next chunk.
 - ``RTPPacing``
 - ``RTPSendDiagnostic``
 - ``RTPSendError``
+
+### RTCP
+
+- ``RTCPCompound``
+- ``RTCPPacket``
+- ``RTCPPacketType``
+- ``RTCPSenderReport``
+- ``RTCPReceiverReport``
+- ``RTCPReportBlock``
+- ``RTCPSourceDescription``
+- ``RTCPSourceDescriptionItem``
+- ``RTCPGoodbye``
+- ``RTCPApplication``
+- ``RTCPUnknownPacket``
+- ``RTCPHeaderBits``
+- ``RTCPSenderStatistics``
+- ``NTPTimestamp``
+- ``RTCPWire``
+- ``RTCPWriter``
+- ``RTCPDecodingError``
+- ``RTCPEncodingError``
+- ``RTCPParser``
+- ``RTCPEncoder``
 
 ### Stream framing
 

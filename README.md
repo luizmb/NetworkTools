@@ -24,7 +24,7 @@ A suite of Swift packages for HTML templating, HTTP client networking, and HTTP 
 - [BonjourService](#bonjourservice) — Bonjour discovery and advertising exposed as `Publisher` streams; browse and resolve on Linux and Android through `MDNS`
 - [UDP](#udp) — protocol-neutral UDP datagram transport (`UDP`), with a SwiftNIO backend (`UDPNIO`)
 - [MDNS](#mdns) — pure Swift mDNS / DNS-SD querier (RFC 6762/6763): DNS codec and query state machine, run over `UDP`
-- [RTP](#rtp) — RTP packets (RFC 3550): codec, sender state machine, sequence comparison and stream framing (RFC 4571) — pure
+- [RTP](#rtp) — RTP and RTCP (RFC 3550): codecs, sender state machine, sequence comparison, stream framing (RFC 4571) and a UDP sender
 - [MQTT](#mqtt) — MQTT 3.1.1 and 5: packet model and codec, client (`MQTTClient`), broker (`MQTTBroker`) and bridge (`MQTTBridge`) as pure state machines, and one target per transport (`MQTTNWConnection`, `MQTTNIO`, `MQTTWebSocket`)
 
 ---
@@ -47,7 +47,7 @@ Android on an emulator, Windows); ❌ means the product does nothing there.
 | **UDP** | ✅ | ✅ | ✅ | ✅ | Transport abstraction — pure |
 | **UDPNIO** | ✅ | ✅ | ✅ | ❌ | swift-nio UDP: unicast, broadcast, multicast |
 | **MDNS** | ✅ | ✅ | ✅ | ✅ | DNS codec and querier — pure; sockets need a `UDPTransport` (none runs on Windows yet) |
-| **RTP** | ✅ | ✅ | ✅ | ✅ | Packet codec, sender, framing — pure; `RTPSession` sends over a `UDPTransport` (none runs on Windows yet) |
+| **RTP** | ✅ | ✅ | ✅ | ✅ | RTP and RTCP codecs, sender, framing — pure; `RTPSession` sends over a `UDPTransport` (none runs on Windows yet) |
 | **MQTT** | ✅ | ✅ | ✅ | ✅ | Packet model, codec, topic matching — pure |
 | **MQTTClient** | ✅ | ✅ | ✅ | ❌ | Connecting needs a transport below; none runs on Windows yet |
 | **MQTTBroker** | ✅ | ✅ | ✅ | ❌ | Accepting needs a listener below; none runs on Windows yet |
@@ -782,6 +782,11 @@ RTPSerial.isNewer(UInt16(0), than: 65_535)   // true
 
 // TCP: 16-bit length-prefixed frames, fed chunk by chunk.
 let (frames, buffer) = RTPFraming.rfc4571.feed(chunk).runStateful(RTPFrameBuffer())
+
+// RTCP: compound datagrams; sender reports from Stateful statistics.
+let statistics = RTCPSenderStatistics.count(packet).runStateful(previous).1
+RTCPCompound.encode([.senderReport(statistics.senderReport(ssrc: ssrc, at: .since1970(wallClock), rtpTimestamp: mediaTime))])
+RTCPCompound.decode(datagram)   // Result<[RTCPPacket], RTCPDecodingError>
 
 // UDP: each RTPMedia chunk becomes the next packet; optional pacing at the media clock rate.
 RTPSession.send(media, to: receiver, binding: anyPort, start: start, pacing: RTPPacing(clockRate: 44_100))
