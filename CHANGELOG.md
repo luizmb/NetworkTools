@@ -26,6 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   running instead of on the calling thread's, which never ran.
 
 ### Added
+- `PTP`: IEEE 1588-2019 Precision Time Protocol over UDP. `PTPCodec` (`Convert` values) reads and writes Sync,
+  Delay_Req, Follow_Up, Delay_Resp, Announce and Signaling messages with their TLVs; `PTPTimeTransmitter` and
+  `PTPTimeReceiver` are `Stateful` steps (two-step Sync, end-to-end delay, best-transmitter choice); `PTPMaths` gives the
+  offset and path delay; `PTPClock` is a `Clock` running on the measured time; `PTPSession` runs either role over a
+  `UDPTransport`, taking arrival times from `Datagram.receivedAt` when present. Roles use IEEE 1588g-2022's names.
 - `UDP`: received datagrams say when they arrived (`Datagram.receivedAt`: a `DatagramTimestamp`, either the kernel's
   wall-clock time or a reading of an injected clock). Sockets keep at most `UDPSocket.bufferLimit` (4,096) unread
   datagrams, dropping the oldest, so a stalled reader can't grow memory without bound.

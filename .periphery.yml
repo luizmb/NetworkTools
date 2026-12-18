@@ -22,6 +22,7 @@ targets:
   - TLV8
   - SDP
   - PropertyList
+  - PTP
   - WebSocketClient
   - WebSocketClientNIO
   - Multipeer
@@ -47,6 +48,7 @@ targets:
   - TLV8Tests
   - SDPTests
   - PropertyListTests
+  - PTPTests
   - UDPNIOTests
   - UDPPosixTests
   - TCPNIOTests
