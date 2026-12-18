@@ -24,6 +24,7 @@ A suite of Swift packages for HTML templating, HTTP client networking, and HTTP 
 - [BonjourService](#bonjourservice) — Bonjour discovery and advertising exposed as `Publisher` streams; browse and resolve on Linux and Android through `MDNS`
 - [UDP](#udp) — protocol-neutral UDP datagram transport (`UDP`), with SwiftNIO (`UDPNIO`) and POSIX (`UDPPosix`, kernel receive timestamps) backends
 - [TCP and RTSP](#tcp-and-rtsp) — protocol-neutral TCP connections (`TCP`, `TCPNIO`) and an RTSP client (`RTSP`)
+- [EncryptedStream](#encryptedstream) — HomeKit's ChaCha20-Poly1305 framing over any TCP connection; cipher injected
 - [MDNS](#mdns) — pure Swift mDNS / DNS-SD querier (RFC 6762/6763): DNS codec and query state machine, run over `UDP`
 - [AirPlay](#airplay) — AirPlay 1 and 2 control packets (sync, anchor, resend, timing) — pure
 - [Body codecs](#body-codecs) — binary property lists (`PropertyList`), HomeKit TLV8 (`TLV8`) and SDP session descriptions (`SDP`) — pure
@@ -52,6 +53,7 @@ Android on an emulator, Windows); ❌ means the product does nothing there.
 | **UDPPosix** | ✅ | ✅ | ✅ | ❌ | POSIX sockets with kernel receive timestamps (`SO_TIMESTAMPNS` / `SO_TIMESTAMP`) |
 | **TCP** | ✅ | ✅ | ✅ | ✅ | Transport abstraction — pure |
 | **TCPNIO** | ✅ | ✅ | ✅ | ❌ | swift-nio TCP client connections |
+| **EncryptedStream** | ✅ | ✅ | ✅ | ✅ | Encrypted framing — pure; the cipher is injected |
 | **RTSP** | ✅ | ✅ | ✅ | ✅ | Message codec and client session — pure; connections need a `TCPTransport` (none runs on Windows yet) |
 | **MDNS** | ✅ | ✅ | ✅ | ✅ | DNS codec and querier — pure; sockets need a `UDPTransport` (none runs on Windows yet) |
 | **AirPlay** | ✅ | ✅ | ✅ | ✅ | Control-packet codec — pure |
@@ -95,6 +97,7 @@ Add individual products to your targets as needed:
 .product(name: "TCP",             package: "NetworkTools"),
 .product(name: "TCPNIO",          package: "NetworkTools"),
 .product(name: "RTSP",            package: "NetworkTools"),
+.product(name: "EncryptedStream", package: "NetworkTools"),
 .product(name: "MDNS",            package: "NetworkTools"),
 .product(name: "RTP",             package: "NetworkTools"),
 .product(name: "AirPlay",         package: "NetworkTools"),
@@ -794,6 +797,24 @@ the connection. The protocol itself is `RTSPClientMachine.step`, a pure `Statefu
 pure transformation each way with its own state (AirPlay 2's encrypted stream is one). The
 session keeps the layer's state in its own `scan`, next to the protocol's, so writes are
 transformed in the order they are made and no reference type remembers anything between them.
+
+---
+
+## EncryptedStream
+
+After pairing, AirPlay 2 seals its control connection with HomeKit's encrypted-stream framing:
+frames of at most 1,024 bytes, each a 2-byte little-endian length (also the additional data),
+ChaCha20-Poly1305 ciphertext and a 16-byte tag, with a frame counter per direction as the nonce.
+`EncryptedFraming` is the format as two pure `Stateful` steps; the cipher is a pair of pure
+functions you supply, so this library needs no crypto package.
+
+```swift
+import EncryptedStream
+
+let world = EncryptedStreamWorld(cipher: ChaChaPoly(seal: calxSeal, open: calxOpen))
+let secure = connection.encrypted(with: EncryptedStreamKeys(sending: writeKey, receiving: readKey)).runReader(world)
+secure.tcpConnection       // a TCPConnection again, for RTSP
+```
 
 ---
 

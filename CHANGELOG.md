@@ -40,6 +40,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rejects cycles, missing references, non-string keys and nesting deeper than 128.
 - `TLV8`: HomeKit's TLV8 codec (`TLV8Codec`), splitting values over 255 bytes into fragments and joining them again.
 - `SDP`: a lossless SDP (RFC 4566) codec (`SDPCodec`) over `SessionDescription`, keeping unknown lines in order.
+- `EncryptedStream`: HomeKit's encrypted-stream framing (AirPlay 2 after pair-verify). `EncryptedFraming` seals and
+  opens 1,024-byte ChaCha20-Poly1305 frames as pure `Stateful` steps over per-direction counters;
+  `TCPConnection.encrypted(with:)` decorates a connection. The cipher (`ChaChaPoly`) is injected.
 - `TCP`: a protocol-neutral TCP client connection (`TCPTransport`, `TCPConnection`, `TCPEndpoint`, `TCPError`), shaped
   like `UDP`. `TCPNIO` supplies it over SwiftNIO (`TCPTransport.nio`, with `TCP_NODELAY`).
 - `RTSP`: an RTSP (RFC 2326) client. `RTSPCodec` reads and writes requests and responses (any method and URI, so

@@ -15,6 +15,7 @@ targets:
   - TCP
   - TCPNIO
   - RTSP
+  - EncryptedStream
   - MDNS
   - RTP
   - AirPlay
@@ -50,3 +51,4 @@ targets:
   - UDPPosixTests
   - TCPNIOTests
   - RTSPTests
+  - EncryptedStreamTests

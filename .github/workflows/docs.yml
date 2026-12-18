@@ -52,6 +52,7 @@ jobs:
             --target TCP \
             --target TCPNIO \
             --target RTSP \
+            --target EncryptedStream \
             --target MDNS \
             --target RTP \
             --target AirPlay \
