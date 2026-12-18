@@ -33,6 +33,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `UDPPosix`: a `UDPTransport` over plain POSIX sockets with kernel receive timestamps (`SO_TIMESTAMPNS` on Linux and
   Android, `SO_TIMESTAMP` on Apple platforms), for PTP's event port. Reads run on an injected `DispatchQueue` through a
   dispatch source, with no blocked thread. Apple platforms, Linux and Android; empty on Windows.
+- `Core`: `Convert` composes as an arrow: `first >>> second` (and `<<<`, `andThen`) runs `second` on `first`'s output,
+  stopping at the first failure.
+- `PropertyList`: a typed, `Sendable` property list value (`PropertyList`, with prisms) and a pure binary plist
+  (`bplist00`) codec, `BinaryPropertyListCodec`, needing no Foundation. Deterministic output (sorted keys); the decoder
+  rejects cycles, missing references, non-string keys and nesting deeper than 128.
+- `TLV8`: HomeKit's TLV8 codec (`TLV8Codec`), splitting values over 255 bytes into fragments and joining them again.
+- `SDP`: a lossless SDP (RFC 4566) codec (`SDPCodec`) over `SessionDescription`, keeping unknown lines in order.
 - `AirPlay`: AirPlay 1 and 2 control packets as `AirPlayControlPacket` (sync `0xD4`, anchor `0xD7`, resend request
   `0xD5` and response `0xD6`, timing `0xD2`/`0xD3`), with `AirPlayControlCodec` (`Convert` values) reading the header through `RTPCodec.headerBits`. Layouts from
   shairport-sync.

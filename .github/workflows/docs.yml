@@ -46,6 +46,9 @@ jobs:
             --target UDP \
             --target UDPNIO \
             --target UDPPosix \
+            --target TLV8 \
+            --target SDP \
+            --target PropertyList \
             --target MDNS \
             --target RTP \
             --target AirPlay \

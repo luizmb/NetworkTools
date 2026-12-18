@@ -15,6 +15,9 @@ targets:
   - MDNS
   - RTP
   - AirPlay
+  - TLV8
+  - SDP
+  - PropertyList
   - WebSocketClient
   - WebSocketClientNIO
   - Multipeer
@@ -37,5 +40,8 @@ targets:
   - MDNSTests
   - RTPTests
   - AirPlayTests
+  - TLV8Tests
+  - SDPTests
+  - PropertyListTests
   - UDPNIOTests
   - UDPPosixTests
