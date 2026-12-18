@@ -12,6 +12,9 @@ targets:
   - UDP
   - UDPNIO
   - UDPPosix
+  - TCP
+  - TCPNIO
+  - RTSP
   - MDNS
   - RTP
   - AirPlay
@@ -45,3 +48,5 @@ targets:
   - PropertyListTests
   - UDPNIOTests
   - UDPPosixTests
+  - TCPNIOTests
+  - RTSPTests

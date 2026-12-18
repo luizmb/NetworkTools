@@ -40,6 +40,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rejects cycles, missing references, non-string keys and nesting deeper than 128.
 - `TLV8`: HomeKit's TLV8 codec (`TLV8Codec`), splitting values over 255 bytes into fragments and joining them again.
 - `SDP`: a lossless SDP (RFC 4566) codec (`SDPCodec`) over `SessionDescription`, keeping unknown lines in order.
+- `TCP`: a protocol-neutral TCP client connection (`TCPTransport`, `TCPConnection`, `TCPEndpoint`, `TCPError`), shaped
+  like `UDP`. `TCPNIO` supplies it over SwiftNIO (`TCPTransport.nio`, with `TCP_NODELAY`).
+- `RTSP`: an RTSP (RFC 2326) client. `RTSPCodec` reads and writes requests and responses (any method and URI, so
+  AirPlay's own requests too) and splits a byte stream into messages. `RTSPClient.session` is a stream transducer over
+  the pure `RTSPClientMachine`: `CSeq` numbering, persistent headers, the server's `Session` id, and responses matched
+  to requests by `CSeq`.
 - `AirPlay`: AirPlay 1 and 2 control packets as `AirPlayControlPacket` (sync `0xD4`, anchor `0xD7`, resend request
   `0xD5` and response `0xD6`, timing `0xD2`/`0xD3`), with `AirPlayControlCodec` (`Convert` values) reading the header through `RTPCodec.headerBits`. Layouts from
   shairport-sync.

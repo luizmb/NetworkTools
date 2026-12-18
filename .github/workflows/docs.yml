@@ -49,6 +49,9 @@ jobs:
             --target TLV8 \
             --target SDP \
             --target PropertyList \
+            --target TCP \
+            --target TCPNIO \
+            --target RTSP \
             --target MDNS \
             --target RTP \
             --target AirPlay \
