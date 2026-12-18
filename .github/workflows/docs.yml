@@ -53,6 +53,7 @@ jobs:
             --target TCPNIO \
             --target RTSP \
             --target EncryptedStream \
+            --target SSE \
             --target MDNS \
             --target RTP \
             --target AirPlay \

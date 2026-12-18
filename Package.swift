@@ -30,6 +30,7 @@ let package = Package(
         .library(name: "Multipeer", targets: ["Multipeer"]),
         .library(name: "NetworkClient", targets: ["NetworkClient"]),
         .library(name: "NetworkServer", targets: ["NetworkServer"]),
+        .library(name: "SSE", targets: ["SSE"]),
         .library(name: "WebSocketClient", targets: ["WebSocketClient"]),
         .library(name: "WebSocketClientNIO", targets: ["WebSocketClientNIO"]),
         .library(name: "BonjourService", targets: ["BonjourService"]),
@@ -90,10 +91,20 @@ let package = Package(
             ] + rcFull
         ),
         // NetworkServer is built on swift-nio (NIOPosix): Posix-only, so gated out of Windows (see nioPlatforms).
+        // Server-Sent Events: a pure message codec, for servers and clients alike.
+        .target(
+            name: "SSE",
+            dependencies: [
+                "Core",
+                .product(name: "FP", package: "FP"),
+                .product(name: "FPMacros", package: "FP"),
+            ]
+        ),
         .target(
             name: "NetworkServer",
             dependencies: [
                 "Core",
+                "SSE",
                 .product(name: "FP", package: "FP"),
                 .product(name: "NIOCore", package: "swift-nio", condition: .when(platforms: nioPlatforms)),
                 .product(name: "NIOPosix", package: "swift-nio", condition: .when(platforms: nioPlatforms)),
@@ -517,12 +528,23 @@ let package = Package(
             ] + rcFull
         ),
         .testTarget(
+            name: "SSETests",
+            dependencies: [
+                "Core",
+                "SSE",
+                .product(name: "FP", package: "FP"),
+            ]
+        ),
+        .testTarget(
             name: "NetworkServerTests",
             dependencies: [
                 "Core",
                 "NetworkServer",
+                "SSE",
                 .product(name: "FP", package: "FP"),
                 .product(name: "NIOHTTP1", package: "swift-nio", condition: .when(platforms: nioPlatforms)),
+                .product(name: "NIOCore", package: "swift-nio", condition: .when(platforms: nioPlatforms)),
+                .product(name: "NIOPosix", package: "swift-nio", condition: .when(platforms: nioPlatforms)),
             ] + rcFull
         ),
     ]

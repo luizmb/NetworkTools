@@ -15,6 +15,9 @@ final class HTTPChannelHandler: ChannelInboundHandler, @unchecked Sendable {
     private var method: HTTPMethod = .GET
     private var uri: String = "/"
     private var body: [UInt8] = []
+    /// The streamed body being written, cancelled when the client goes away. Only touched on the
+    /// channel's event loop.
+    private var streaming: AnyCancellable?
 
     init(_ requestHandler: @escaping @Sendable (Request) -> Publisher<Response, ResponseError>) {
         self.requestHandler = requestHandler
@@ -51,6 +54,10 @@ final class HTTPChannelHandler: ChannelInboundHandler, @unchecked Sendable {
     }
 
     private func writeResponse(_ response: Response, context: ChannelHandlerContext) {
+        if let stream = response.stream {
+            writeStream(stream, response: response, context: context)
+            return
+        }
         var headers = HTTPHeaders()
         response.headers.forEach { name, value in headers.add(name: name, value: value) }
         headers.add(name: "Content-Length", value: "\(response.body.count)")
@@ -62,6 +69,39 @@ final class HTTPChannelHandler: ChannelInboundHandler, @unchecked Sendable {
         buf.writeBytes(response.body)
         context.write(wrapOutboundOut(.body(.byteBuffer(buf))), promise: nil)
         context.writeAndFlush(wrapOutboundOut(.end(nil)), promise: nil)
+    }
+
+    /// Writes the head without a length (so HTTP/1.1 uses chunked encoding), then each chunk as
+    /// the stream emits it, and the end when it finishes.
+    private func writeStream(_ stream: Publisher<Data, Never>, response: Response, context: ChannelHandlerContext) {
+        var headers = HTTPHeaders()
+        response.headers.forEach { name, value in headers.add(name: name, value: value) }
+        let head = HTTPResponseHead(version: .http1_1, status: response.status, headers: headers)
+        context.writeAndFlush(wrapOutboundOut(.head(head)), promise: nil)
+        let eventLoop = context.eventLoop
+        streaming = stream.sink(
+            receiveCompletion: { [weak self] _ in
+                eventLoop.execute { [weak self] in
+                    guard let self, streaming != nil else { return }
+                    streaming = nil
+                    context.writeAndFlush(wrapOutboundOut(.end(nil)), promise: nil)
+                }
+            },
+            receiveValue: { [weak self] chunk in
+                eventLoop.execute { [weak self] in
+                    guard let self, streaming != nil else { return }
+                    var buffer = context.channel.allocator.buffer(capacity: chunk.count)
+                    buffer.writeBytes(chunk)
+                    context.writeAndFlush(wrapOutboundOut(.body(.byteBuffer(buffer))), promise: nil)
+                }
+            }
+        )
+    }
+
+    func channelInactive(context: ChannelHandlerContext) {
+        streaming?.cancel()
+        streaming = nil
+        context.fireChannelInactive()
     }
 
     func errorCaught(context: ChannelHandlerContext, error: Error) {
