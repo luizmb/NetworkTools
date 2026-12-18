@@ -6,6 +6,8 @@ import FP
 import NIOCore
 import NIOHTTP1
 import NIOPosix
+import NIOWebSocket
+import ReactiveConcurrency
 
 /// Returns a `Reader` that, when run with an `Env`, starts the HTTP server
 /// on `host:port` and blocks until the server shuts down or an error occurs.
@@ -14,7 +16,13 @@ import NIOPosix
 /// ```swift
 /// startServer(port: 8080, router: myRouter).runReader(myEnv)
 /// ```
-public func startServer<Env: Sendable>(host: String = "127.0.0.1", port: Int, router: Router<Env>) -> Reader<Env, Result<Void, Error>> {
+public func startServer<Env: Sendable>(
+    host: String = "127.0.0.1",
+    port: Int,
+    router: Router<Env>,
+    webSockets: [WebSocketRoute<Env>] = [],
+    maximumWebSocketMessageSize: Int = 1 << 20
+) -> Reader<Env, Result<Void, Error>> {
     Reader { env in
         let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
         let requestHandler = SendableHandler(call: { router.handle($0)(env) })
@@ -24,9 +32,9 @@ public func startServer<Env: Sendable>(host: String = "127.0.0.1", port: Int, ro
                 .serverChannelOption(ChannelOptions.backlog, value: 256)
                 .serverChannelOption(ChannelOptions.socketOption(.so_reuseaddr), value: 1)
                 .childChannelInitializer { channel in
-                    channel.pipeline.configureHTTPServerPipeline().flatMap {
-                        channel.pipeline.addHandler(HTTPChannelHandler(requestHandler.call))
-                    }
+                    configure(channel, requestHandler: requestHandler.call, upgrader: webSockets.isEmpty
+                        ? nil
+                        : webSocketUpgrader(webSockets, env: env, maximumMessageSize: maximumWebSocketMessageSize))
                 }
                 .childChannelOption(ChannelOptions.socketOption(.so_reuseaddr), value: 1)
                 .childChannelOption(ChannelOptions.maxMessagesPerRead, value: 1)
@@ -42,5 +50,21 @@ public func startServer<Env: Sendable>(host: String = "127.0.0.1", port: Int, ro
 
         return result
     }
+}
+
+/// An HTTP channel: routes through `requestHandler`, and when `upgrader` is given, WebSocket
+/// upgrades too (the HTTP handler leaves the pipeline once a connection upgrades).
+func configure(
+    _ channel: any Channel,
+    requestHandler: @escaping @Sendable (Request) -> Publisher<Response, ResponseError>,
+    upgrader: NIOWebSocketServerUpgrader?
+) -> EventLoopFuture<Void> {
+    let http = HTTPChannelHandler(requestHandler)
+    guard let upgrader else {
+        return channel.pipeline.configureHTTPServerPipeline().flatMap { channel.pipeline.addHandler(http) }
+    }
+    let removeHTTP: @Sendable (ChannelHandlerContext) -> Void = { _ in channel.pipeline.removeHandler(http, promise: nil) }
+    let upgrading = channel.pipeline.configureHTTPServerPipeline(withServerUpgrade: (upgraders: [upgrader], completionHandler: removeHTTP))
+    return upgrading.flatMap { channel.pipeline.addHandler(http) }
 }
 #endif

@@ -7,7 +7,7 @@ import FP
 import NIOHTTP1
 import ReactiveConcurrency
 
-final class HTTPChannelHandler: ChannelInboundHandler, @unchecked Sendable {
+final class HTTPChannelHandler: ChannelInboundHandler, RemovableChannelHandler, @unchecked Sendable {
     typealias InboundIn = HTTPServerRequestPart
     typealias OutboundOut = HTTPServerResponsePart
 
