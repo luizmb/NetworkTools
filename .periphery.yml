@@ -13,6 +13,7 @@ targets:
   - UDPNIO
   - MDNS
   - RTP
+  - AirPlay
   - WebSocketClient
   - WebSocketClientNIO
   - Multipeer
@@ -34,4 +35,5 @@ targets:
   - MQTTTransportTests
   - MDNSTests
   - RTPTests
+  - AirPlayTests
   - UDPNIOTests

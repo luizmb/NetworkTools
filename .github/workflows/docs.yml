@@ -47,6 +47,7 @@ jobs:
             --target UDPNIO \
             --target MDNS \
             --target RTP \
+            --target AirPlay \
             --target MQTT \
             --target MQTTClient \
             --target MQTTBroker \
