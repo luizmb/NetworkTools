@@ -19,10 +19,10 @@ let nioPlatforms: [Platform] = [.macOS, .iOS, .tvOS, .watchOS, .visionOS, .linux
 let package = Package(
     name: "NetworkTools",
     platforms: [
-        .macOS(.v13),
-        .iOS(.v16),
-        .tvOS(.v16),
-        .watchOS(.v9),
+        .macOS(.v14),
+        .iOS(.v17),
+        .tvOS(.v17),
+        .watchOS(.v10),
     ],
     products: [
         .library(name: "Core", targets: ["Core"]),
@@ -33,6 +33,9 @@ let package = Package(
         .library(name: "WebSocketClient", targets: ["WebSocketClient"]),
         .library(name: "WebSocketClientNIO", targets: ["WebSocketClientNIO"]),
         .library(name: "BonjourService", targets: ["BonjourService"]),
+        .library(name: "MDNS", targets: ["MDNS"]),
+        .library(name: "UDP", targets: ["UDP"]),
+        .library(name: "UDPNIO", targets: ["UDPNIO"]),
         .library(name: "MQTT", targets: ["MQTT"]),
         .library(name: "MQTTClient", targets: ["MQTTClient"]),
         .library(name: "MQTTBroker", targets: ["MQTTBroker"]),
@@ -44,6 +47,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/luizmb/FP.git", from: "3.0.0"),
         .package(url: "https://github.com/luizmb/ReactiveConcurrency.git", from: "2.0.0"),
+        .package(url: "https://github.com/luizmb/Hourglass.git", from: "1.0.1"),
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.65.0"),
         .package(url: "https://github.com/apple/swift-nio-ssl.git", from: "2.37.0"),
         .package(url: "https://github.com/swiftlang/swift-docc-plugin", from: "1.4.0"),
@@ -105,12 +109,45 @@ let package = Package(
                 .product(name: "NIOSSL", package: "swift-nio-ssl", condition: .when(platforms: nioPlatforms)),
             ] + rc
         ),
+        // Apple platforms browse and resolve with Network.framework / NetService; Linux and Android
+        // use the pure Swift mDNS querier over SwiftNIO UDP.
         .target(
             name: "BonjourService",
             dependencies: [
                 "Core",
+                .target(name: "MDNS", condition: .when(platforms: [.linux, .android])),
+                .target(name: "UDPNIO", condition: .when(platforms: [.linux, .android])),
+                .product(name: "Hourglass", package: "Hourglass", condition: .when(platforms: [.linux, .android])),
                 .product(name: "FP", package: "FP"),
             ] + rc
+        ),
+        // Protocol-neutral UDP: datagrams, bind/multicast options and a socket value (no socket library).
+        .target(
+            name: "UDP",
+            dependencies: [
+                .product(name: "FP", package: "FP"),
+            ] + rc
+        ),
+        // SwiftNIO UDP transport: same gating as NetworkServer (see nioPlatforms).
+        .target(
+            name: "UDPNIO",
+            dependencies: [
+                "UDP",
+                .product(name: "FP", package: "FP"),
+                .product(name: "NIOCore", package: "swift-nio", condition: .when(platforms: nioPlatforms)),
+                .product(name: "NIOPosix", package: "swift-nio", condition: .when(platforms: nioPlatforms)),
+            ] + rc
+        ),
+        // mDNS / DNS-SD: pure DNS codec and querier state machine, run over any UDPTransport.
+        .target(
+            name: "MDNS",
+            dependencies: [
+                "Core",
+                "UDP",
+                .product(name: "FP", package: "FP"),
+                .product(name: "FPMacros", package: "FP"),
+                .product(name: "Hourglass", package: "Hourglass"),
+            ] + rcFull
         ),
         .target(
             name: "MQTT",
@@ -228,6 +265,25 @@ let package = Package(
                 .product(name: "NIOHTTP1", package: "swift-nio", condition: .when(platforms: nioPlatforms)),
                 .product(name: "NIOWebSocket", package: "swift-nio", condition: .when(platforms: nioPlatforms)),
                 .product(name: "NIOSSL", package: "swift-nio-ssl", condition: .when(platforms: nioPlatforms)),
+            ] + rc
+        ),
+        .testTarget(
+            name: "MDNSTests",
+            dependencies: [
+                "Core",
+                "MDNS",
+                "UDP",
+                .product(name: "FP", package: "FP"),
+                .product(name: "Hourglass", package: "Hourglass"),
+            ] + rcFull
+        ),
+        .testTarget(
+            name: "UDPNIOTests",
+            dependencies: [
+                "UDP",
+                "UDPNIO",
+                .product(name: "FP", package: "FP"),
+                .product(name: "NIOPosix", package: "swift-nio", condition: .when(platforms: nioPlatforms)),
             ] + rc
         ),
         .testTarget(

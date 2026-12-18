@@ -43,6 +43,9 @@ jobs:
             --target WebSocketClient \
             --target WebSocketClientNIO \
             --target BonjourService \
+            --target UDP \
+            --target UDPNIO \
+            --target MDNS \
             --target MQTT \
             --target MQTTClient \
             --target MQTTBroker \

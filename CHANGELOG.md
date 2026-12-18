@@ -7,7 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Breaking:** minimum platforms are now macOS 14, iOS 17, tvOS 17 and watchOS 10 (custom `SerialExecutor`s need
+  them).
+- **Breaking:** `bonjourBrowserStream(serviceType:domain:)` and `bonjourResolve(_:timeout:)` return
+  `Reader<BonjourWorld, Publisher<…>>` on Apple platforms too. `BonjourWorld` creates the `NWBrowser` and `NetService`
+  and says where they run (`BonjourWorld.network(_:queue:runLoop:)`): the browser's `DispatchQueue`, which was
+  hard-coded to `.main`, and a `RunLoopActor` for `NetService` (`.main` in apps, `.thread()` in command-line
+  tools): an actor whose `RunLoopExecutor` runs its jobs on a running run loop. The `params:` argument moves to
+  `network(_:queue:runLoop:)`, and `bonjourBrowserStream(browser:)` is removed: a custom browser comes from
+  `BonjourWorld(browser:browserQueue:resolver:resolverRunLoop:)`.
+
+### Fixed
+- `bonjourResolve` on Apple platforms no longer hangs in command-line tools or when called from Swift concurrency
+  threads: the resolve is isolated to the world's `RunLoopActor`, so `NetService` is scheduled on a run loop that is
+  running instead of on the calling thread's, which never ran.
+
 ### Added
+- `BonjourService` browses and resolves on Linux and Android: `bonjourBrowserStream(serviceType:domain:configuration:)` and
+  `bonjourResolve(_:timeout:configuration:)` emit the same events as on Apple, over `MDNS` and `UDPNIO`, as
+  `Reader<BonjourWorld, Publisher<…>>` (`BonjourWorld.nio(_:clock:)`). Advertising is still Apple-only.
+- `MDNS`: a pure Swift mDNS / DNS-SD querier (RFC 6762/6763). `DNSCodec`: the `DNSMessage` codec as `Convert` values (name
+  compression, unknown record types kept), `MDNSQuerier` as a `Stateful` state machine (record cache, TTL expiry,
+  goodbyes, cache-flush, query backoff, known-answer suppression), and `MDNS.browse` / `MDNS.resolve` sessions over a
+  `UDPTransport` and a Hourglass clock, reporting non-fatal problems as `MDNSDiagnostic` values. New dependency:
+  Hourglass.
+- `UDP`: a protocol-neutral UDP transport (`UDPTransport`, `UDPSocket`, `Datagram`, `UDPBinding` with reuse,
+  broadcast and multicast). `UDPNIO`: its SwiftNIO backend, `UDPTransport.nio` over a `UDPNIOWorld`.
 - `wss://` for the swift-nio WebSocket: `WebSocketConnection.nio(…, tls:)` and `Listener.nioWebSocket(…, tls:)` take a
   swift-nio-ssl `TLSConfiguration` (`nil` for plain `ws://`).
 - TLS for `Transport.nio` and `Listener.nio` (swift-nio-ssl `TLSConfiguration`). New dependency: swift-nio-ssl.

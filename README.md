@@ -9,7 +9,7 @@
 
 A suite of Swift packages for HTML templating, HTTP client networking, and HTTP server hosting. Built on functional programming principles using [`FP`](https://github.com/luizmb/FP): every public API uses `Reader` for dependency injection, `Result` for error handling, [ReactiveConcurrency](https://github.com/luizmb/ReactiveConcurrency)'s `Publisher` (a cold, lazy, composable async stream) for async work, and `FunctionWrapper` for composable function types. No Combine, no force-unwraps, no `fatalError`, no silent failures.
 
-**Platforms:** macOS 13+, iOS 16+, tvOS 16+, watchOS 9+
+**Platforms:** macOS 14+, iOS 17+, tvOS 17+, watchOS 10+
 
 ---
 
@@ -21,7 +21,9 @@ A suite of Swift packages for HTML templating, HTTP client networking, and HTTP 
 - [NetworkClient](#networkclient) — composable HTTP client: one `HTTPClient` type + pure decorators for mocking, recording, and replaying
 - [NetworkServer](#networkserver) — embedded NIO-backed HTTP server with a typed functional routing DSL
 - [WebSocketClient](#websocketclient) — full-duplex WebSocket client exposing a `WebSocketConnection` with `Publisher`-based receive/send; `WebSocketClientNIO` opens one over swift-nio
-- [BonjourService](#bonjourservice) — Bonjour discovery and advertising exposed as `Publisher` streams
+- [BonjourService](#bonjourservice) — Bonjour discovery and advertising exposed as `Publisher` streams; browse and resolve on Linux and Android through `MDNS`
+- [UDP](#udp) — protocol-neutral UDP datagram transport (`UDP`), with a SwiftNIO backend (`UDPNIO`)
+- [MDNS](#mdns) — pure Swift mDNS / DNS-SD querier (RFC 6762/6763): DNS codec and query state machine, run over `UDP`
 - [MQTT](#mqtt) — MQTT 3.1.1 and 5: packet model and codec, client (`MQTTClient`), broker (`MQTTBroker`) and bridge (`MQTTBridge`) as pure state machines, and one target per transport (`MQTTNWConnection`, `MQTTNIO`, `MQTTWebSocket`)
 
 ---
@@ -40,7 +42,10 @@ Android on an emulator, Windows); ❌ means the product does nothing there.
 | **WebSocketClient** | ✅ | ✅ | ✅ | ❌ | `URLSessionWebSocketTask` on Apple; anywhere else through `WebSocketClientNIO` |
 | **WebSocketClientNIO** | ✅ | ✅ | ✅ | ❌ | swift-nio WebSocket (`ws://` and `wss://`) |
 | **Multipeer** | ✅ | ❌ | ❌ | ❌ | `MultipeerConnectivity` |
-| **BonjourService** | ✅ | ❌ | ❌ | ❌ | `Network` / `NetService` |
+| **BonjourService** | ✅ | ✅ | ✅ | ❌ | `Network` / `NetService` on Apple; browse and resolve through `MDNS` + `UDPNIO` on Linux and Android (no advertising there yet) |
+| **UDP** | ✅ | ✅ | ✅ | ✅ | Transport abstraction — pure |
+| **UDPNIO** | ✅ | ✅ | ✅ | ❌ | swift-nio UDP: unicast, broadcast, multicast |
+| **MDNS** | ✅ | ✅ | ✅ | ✅ | DNS codec and querier — pure; sockets need a `UDPTransport` (none runs on Windows yet) |
 | **MQTT** | ✅ | ✅ | ✅ | ✅ | Packet model, codec, topic matching — pure |
 | **MQTTClient** | ✅ | ✅ | ✅ | ❌ | Connecting needs a transport below; none runs on Windows yet |
 | **MQTTBroker** | ✅ | ✅ | ✅ | ❌ | Accepting needs a listener below; none runs on Windows yet |
@@ -71,6 +76,9 @@ Add individual products to your targets as needed:
 .product(name: "WebSocketClient", package: "NetworkTools"),
 .product(name: "WebSocketClientNIO", package: "NetworkTools"),
 .product(name: "BonjourService",  package: "NetworkTools"),
+.product(name: "UDP",             package: "NetworkTools"),
+.product(name: "UDPNIO",          package: "NetworkTools"),
+.product(name: "MDNS",            package: "NetworkTools"),
 .product(name: "MQTT",            package: "NetworkTools"),
 .product(name: "MQTTClient",      package: "NetworkTools"),
 .product(name: "MQTTBroker",      package: "NetworkTools"),
@@ -571,13 +579,26 @@ let mock = WebSocketConnection(
 
 Bonjour service **discovery**, **advertising**, and **resolution** — all exposed as ReactiveConcurrency `Publisher` streams. Events carry platform-agnostic value types (`BonjourServiceInfo`, `BonjourConnection`, `ResolvedServiceInfo`), not Apple-specific `NWEndpoint`s.
 
+Browsing and resolving return `Reader<BonjourWorld, Publisher<…>>`: the effects come in at the application's
+boundary, with the same function names and shapes on every platform. On Linux and Android `BonjourWorld` is the
+mDNS session's UDP socket and clock (see below). On Apple platforms it makes the `NWBrowser` and `NetService` and
+says where they run: the browser's `DispatchQueue`, and a run loop that is running for `NetService`, which reports
+only on one. Build it once, at the application's boundary:
+
+```swift
+// An app: its main queue and main run loop are running.
+let bonjour = BonjourWorld.network(.tcp, queue: .main, runLoop: .main)
+// A command-line tool: its async main doesn't run the main run loop, so resolves get their own thread.
+let bonjour = BonjourWorld.network(.tcp, queue: .main, runLoop: .thread())
+```
+
 ### Browse
 
 ```swift
 import ReactiveConcurrency
 import BonjourService
 
-for await result in bonjourBrowserStream(serviceType: "_myapp._tcp.").values {
+for await result in bonjourBrowserStream(serviceType: "_myapp._tcp.").runReader(bonjour).values {
     switch result {
     case .success(.found(let info)):           print("found:", info.name, info.txt ?? [:])
     case .success(.removed(let info)):         print("gone:", info.name)
@@ -607,7 +628,7 @@ With TXT record metadata, pass a `txtRecord: NWTXTRecord` (e.g. `txt["version"] 
 
 ```swift
 // BonjourServiceInfo (from browse) -> ResolvedServiceInfo (IPs, port, TXT)
-if case let .success(r)? = await bonjourResolve(info).firstResultTask().run() {
+if case let .success(r)? = await bonjourResolve(info).runReader(bonjour).firstResultTask().run() {
     print("host:", r.host ?? "?", "ips:", r.ips, "port:", r.port ?? 0)
 }
 ```
@@ -623,6 +644,41 @@ for await chunk in conn.receive.values {
 _ = await conn.send(Data("hello".utf8)).firstResultTask().run()
 ```
 
+### Linux and Android
+
+`Network` and `NetService` don't exist off Apple platforms, so there `bonjourBrowserStream` and
+`bonjourResolve` run the pure Swift [`MDNS`](#mdns) querier over a SwiftNIO UDP socket. They emit
+the same `BonjourBrowseEvent` and `ResolvedServiceInfo` values. There `BonjourWorld` is the UDP socket
+and the clock (`MDNSWorld`); the query timing is a plain `configuration:` argument with an RFC 6762
+default:
+
+```swift
+import BonjourService
+import NIOPosix
+import UDPNIO
+
+let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
+let world = BonjourWorld.nio(UDPNIOWorld(group: group), clock: ContinuousClock())
+
+for await result in bonjourBrowserStream(serviceType: "_airplay._tcp.").runReader(world).values {
+    if case let .success(.found(info)) = result {
+        let resolved = await bonjourResolve(info, timeout: 5).runReader(world).firstResultTask().run()
+        print(info.name, resolved as Any)
+    }
+}
+```
+
+- Browsing finds instances through PTR records, re-querying with RFC 6762 backoff (1 s, doubling to
+  one hour) and leaving out answers it already holds. `.removed` comes from a goodbye packet or an
+  expired record.
+- Resolving reads SRV, TXT, A and AAAA, including records sent in a response's additional section.
+  Link-local IPv6 addresses (`fe80::`) are left out of `ips`, since they need an interface name.
+- It uses IPv4 multicast (224.0.0.251:5353), shared with any other responder on the machine
+  (Avahi included). IPv6 multicast and advertising are not there yet.
+- Packets that don't decode, or queries that fail to send, don't stop a browse. `MDNS.browse`
+  reports them as `MDNSDiagnostic` values; `BonjourBrowseEvent` has no case for them, so this layer
+  drops them.
+
 ### IP address helper
 
 ```swift
@@ -632,6 +688,70 @@ print(addr?.ipString)            // "192.168.1.100"
 print(v6?.ipUrlString)           // "[::1]"   <- brackets for URL use
 let preferred = [IP("192.168.1.1")!, IP("::1")!].preferredAddress // -> .ipv6(::1)
 ```
+
+---
+
+## UDP
+
+`UDP` describes a datagram socket as values, so protocols over UDP (mDNS today; SSDP and others
+later) are written against it and stay free of a socket library. `UDPNIO` opens one with SwiftNIO.
+
+```swift
+import NIOPosix
+import UDP
+import UDPNIO
+
+let transport = UDPTransport.nio.runReader(UDPNIOWorld(group: MultiThreadedEventLoopGroup(numberOfThreads: 1)))
+let binding = UDPBinding(
+    host: "0.0.0.0",
+    port: 5_353,
+    reuseAddress: true,
+    broadcast: false,
+    multicast: UDPMulticast(groups: ["224.0.0.251"], ttl: 255, loopback: true)
+)
+
+transport.bind(binding)            // Publisher<UDPSocket, UDPError>, cold
+// socket.receive: Publisher<Datagram, UDPError>
+// socket.send(Datagram(remote: UDPEndpoint(host: "224.0.0.251", port: 5_353), payload: bytes))
+// socket.close()
+```
+
+Nothing opens until the publisher is subscribed. Failures are `UDPError` (`bindFailed`,
+`joinFailed`, `sendFailed`, `receiveFailed`). `UDPTransport.unavailable` fails every bind, for
+platforms or tests with no sockets.
+
+---
+
+## MDNS
+
+A pure Swift mDNS / DNS-SD querier (RFC 6762, RFC 6763), the Linux and Android backend of
+`BonjourService`, also usable on its own.
+
+- **Codec:** `DNSCodec.decoder` and `DNSCodec.encoder` are `Convert` values over bytes, kept apart
+  from the `DNSMessage` model, which is plain data. The
+  decoder follows name compression, rejects pointers that don't point backwards, and keeps record
+  types it doesn't know as raw bytes.
+- **Querier:** `MDNSQuerier.step` is a pure `(MDNSQuerierInput) -> Stateful<MDNSQuerierState, [DNSMessage]>`.
+  Time arrives as an input, so record expiry, goodbyes, the cache-flush bit, query backoff and
+  known-answer lists are tested without sockets or clocks.
+- **Session:** `MDNS.browse` and `MDNS.resolve` run the querier over a `UDPTransport`, with a
+  Hourglass clock, both supplied through `Reader<MDNSWorld, _>`:
+
+```swift
+import Hourglass
+import MDNS
+
+let world = MDNSWorld(transport: transport, clock: ContinuousClock().eraseToAnyClock())
+
+MDNS.browse(serviceType: DNSName("_airplay._tcp.local."), configuration: .standard)
+    .runReader(world)   // Publisher<Either<MDNSDiagnostic, [MDNSServiceInstance]>, MDNSError>
+
+MDNS.resolve(instance: DNSName("Kitchen._airplay._tcp.local."), timeout: .seconds(5), configuration: .standard)
+    .runReader(world)   // Publisher<MDNSServiceInstance, MDNSError>: host, port, TXT, addresses
+```
+
+Undecodable packets and failed sends arrive on the success side as `MDNSDiagnostic` values, so they
+never end a browse; `MDNSError` is kept for a socket that can't open or a resolve that times out.
 
 ---
 

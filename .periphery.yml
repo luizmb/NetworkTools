@@ -9,6 +9,9 @@ targets:
   - NetworkClient
   - NetworkServer
   - BonjourService
+  - UDP
+  - UDPNIO
+  - MDNS
   - WebSocketClient
   - WebSocketClientNIO
   - Multipeer
@@ -28,3 +31,5 @@ targets:
   - MQTTBrokerTests
   - MQTTBridgeTests
   - MQTTTransportTests
+  - MDNSTests
+  - UDPNIOTests
