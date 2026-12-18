@@ -37,9 +37,9 @@ let packets = TestGen<RTPPacket> { rng in
     @Test func everyEncodablePacketDecodesBackToItself() {
         var rng = SplitMix64(seed: 3_550)
         let failures = packets.array(ofCount: 1_000).run(&rng).filter { packet in
-            packet.encode()
+            RTPCodec.encoder.run(packet)
                 .mapError(CodecFailure.encoding)
-                .flatMap { RTPPacket.decode($0).mapError(CodecFailure.decoding) } != .success(packet)
+                .flatMap { RTPCodec.decoder.run($0).mapError(CodecFailure.decoding) } != .success(packet)
         }
         #expect(failures.isEmpty)
     }
@@ -49,8 +49,8 @@ let packets = TestGen<RTPPacket> { rng in
     @Test func arbitraryBytesThatDecodeAreStable() {
         var rng = SplitMix64(seed: 1_889)
         let candidates = byteArray(upTo: 64).map { [0x80 | ($0.first ?? 0) & 0x3F] + $0.dropFirst() }.array(ofCount: 5_000).run(&rng)
-        let decoded = candidates.compactMap { try? RTPPacket.decode($0).get() }
+        let decoded = candidates.compactMap { try? RTPCodec.decoder.run($0).get() }
         #expect(!decoded.isEmpty)
-        #expect(decoded.allSatisfy { packet in packet.encode().map(RTPPacket.decode) == .success(.success(packet)) })
+        #expect(decoded.allSatisfy { packet in RTPCodec.encoder.run(packet).map(RTPCodec.decoder.run) == .success(.success(packet)) })
     }
 }

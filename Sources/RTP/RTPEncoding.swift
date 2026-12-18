@@ -18,26 +18,15 @@ public enum RTPEncodingError: Error, Sendable, Hashable {
 /// An encoder of RTP wire data.
 public typealias RTPEncoder<A> = ByteEncoder<A, RTPEncodingError>
 
-public extension RTPPacket {
-    /// Encodes the packet.
-    /// - Returns: The bytes, or why the packet can't be encoded.
-    func encode() -> Result<[UInt8], RTPEncodingError> {
-        Self.encoder.run(self)
-    }
-
-    /// The encoder as a composable `Convert` (``RTPWriter/packet``).
-    static var encoder: RTPEncoder<RTPPacket> { RTPWriter.packet }
-}
-
 /// The RTP wire-format encoders.
 public enum RTPWriter {
     static let uint16: RTPEncoder<UInt16> = .integer(.big)
     static let uint32: RTPEncoder<UInt32> = .integer(.big)
 
-    /// The first two octets through ``RTPHeaderBits/iso``, once the payload type and CSRC count
+    /// The first two octets through ``RTPCodec/headerBits``, once the payload type and CSRC count
     /// are known to fit.
     public static let headerBits: RTPEncoder<RTPPacket> = uint16
-        .contramap(RTPHeaderBits.iso.reverseGet)
+        .contramap(RTPCodec.headerBits.reverseGet)
         .contramap(\.headerBits)
         .guarded { packet in
             packet.payloadType > RTPPacket.maximumPayloadType ? .payloadTypeOutOfRange(packet.payloadType)

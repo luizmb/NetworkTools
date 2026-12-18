@@ -6,7 +6,7 @@ import FPMacros
 
 /// How RTP packets are delimited on a stream transport such as TCP: each one follows a 16-bit
 /// big-endian length (RFC 4571). The framing is separate from the packet codec, so a frame is
-/// just bytes; decode it with ``RTPPacket/decode(_:)`` when it is a plain RTP packet.
+/// just bytes; decode it with ``RTPCodec/decoder`` when it is a plain RTP packet.
 public struct RTPFraming: Sendable, Hashable {
     /// Whether the length counts its own two octets.
     public let lengthIncludesPrefix: Bool

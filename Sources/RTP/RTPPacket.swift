@@ -81,31 +81,6 @@ public struct RTPHeaderBits: Sendable, Hashable {
     public var payloadType: UInt8
 }
 
-public extension RTPHeaderBits {
-    /// The 16-bit word ↔ its fields. `reverseGet` masks each field to its width, so the word side is
-    /// lossless; fields wider than their width lose their high bits.
-    static let iso: Iso<UInt16, RTPHeaderBits> = CoreFP.iso(
-        get: { word in
-            RTPHeaderBits(
-                version: UInt8(truncatingIfNeeded: word >> 14),
-                hasPadding: word & 0x2000 != 0,
-                hasExtension: word & 0x1000 != 0,
-                csrcCount: UInt8(truncatingIfNeeded: word >> 8) & 0x0F,
-                marker: word & 0x0080 != 0,
-                payloadType: UInt8(truncatingIfNeeded: word) & 0x7F
-            )
-        },
-        reverseGet: { bits in
-            UInt16(bits.version & 0x03) << 14
-                | (bits.hasPadding ? 0x2000 : 0)
-                | (bits.hasExtension ? 0x1000 : 0)
-                | UInt16(bits.csrcCount & 0x0F) << 8
-                | (bits.marker ? 0x0080 : 0)
-                | UInt16(bits.payloadType & 0x7F)
-        }
-    )
-}
-
 public extension RTPPacket {
     /// The packet's first two octets.
     var headerBits: RTPHeaderBits {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Core
 import FP
 import FPMacros
 
@@ -24,21 +25,11 @@ public extension RTPSenderState {
     /// - Returns: The state generator.
     static func random<R: RandomNumberGenerator & Sendable>(payloadType: UInt8) -> Gen<R, RTPSenderState> {
         let word = Gen<R, UInt64>.uint64()
-        return Gen.pure(curried(payloadType))
+        return Gen.pure(curry(RTPSenderState.init))
             <*> word.map(UInt32.init(truncatingIfNeeded:))
+            <*> Gen.pure(payloadType)
             <*> word.map(UInt16.init(truncatingIfNeeded:))
             <*> word.map(UInt32.init(truncatingIfNeeded:))
-    }
-
-    /// The state from its payload type, then SSRC, sequence number and timestamp.
-    internal static func curried(
-        _ payloadType: UInt8
-    ) -> @Sendable (UInt32) -> @Sendable (UInt16) -> @Sendable (UInt32) -> RTPSenderState {
-        { ssrc in
-            { sequenceNumber in
-                { timestamp in RTPSenderState(ssrc: ssrc, payloadType: payloadType, sequenceNumber: sequenceNumber, timestamp: timestamp) }
-            }
-        }
     }
 }
 

@@ -19,7 +19,7 @@ private func send(_ payloads: [[UInt8]], frames: UInt32, from state: RTPSenderSt
         let start = RTPSenderState(ssrc: 0x1234_5678, payloadType: 0, sequenceNumber: 65_532, timestamp: 3_772_047_243)
         let payloads = ffmpegPCMU.map { Array($0.dropFirst(12)) }
         let sent = send(payloads, frames: 40, from: start)
-        #expect(sent.packets.map { $0.encode() } == ffmpegPCMU.map(Result.success))
+        #expect(sent.packets.map { RTPCodec.encoder.run($0) } == ffmpegPCMU.map(Result.success))
         #expect(sent.state == start.with(sequenceNumber: 6, timestamp: 3_772_047_243 + 400))
     }
 

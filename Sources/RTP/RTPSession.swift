@@ -132,7 +132,7 @@ public enum RTPSession {
         to destination: UDPEndpoint,
         on socket: UDPSocket
     ) -> Publisher<Either<RTPSendDiagnostic, RTPPacket>, Never> {
-        switch packet.encode() {
+        switch RTPCodec.encoder.run(packet) {
         case let .success(bytes):
             socket.send(Datagram(remote: destination, payload: bytes))
                 .map { Either.right(packet) }

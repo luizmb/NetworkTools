@@ -24,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   running instead of on the calling thread's, which never ran.
 
 ### Added
-- `RTP`: RTP data packets (RFC 3550). `RTPPacket` codec as `Convert` values with `RTPDecodingError` /
+- `RTP`: RTP data packets (RFC 3550). `RTPCodec`: the `RTPPacket` codec as `Convert` values with `RTPDecodingError` /
   `RTPEncodingError`; `RTPSender`, a `Stateful` sender with wrapping sequence numbers and timestamps and a random start
   from FP's `Gen`; `RTPSerial` wrap-aware comparison; `RTPFraming` length-prefixed stream framing (RFC 4571, and the
   inclusive-length variant AirPlay 2 buffered audio uses); `RTPSession.send`, which sends a media stream over a

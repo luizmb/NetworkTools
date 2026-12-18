@@ -13,14 +13,14 @@ AirPlay's control and sync packets) belong to the protocol built on top.
 
 ``RTPPacket`` stores only what can vary: the version is always 2, and the padding bit, extension
 bit and CSRC count follow from ``RTPPacket/paddingLength``, ``RTPPacket/headerExtension`` and
-``RTPPacket/csrcs``. ``RTPPacket/decoder`` and ``RTPPacket/encoder`` are `Convert` values; the first
-two octets go through ``RTPHeaderBits/iso``.
+``RTPPacket/csrcs``. The packet is plain data: ``RTPCodec/decoder`` and ``RTPCodec/encoder`` are the
+`Convert` values that know its bytes, and the first two octets go through ``RTPCodec/headerBits``.
 
 ```swift
 let packet = RTPPacket(payloadType: 96, sequenceNumber: 1, timestamp: 352, ssrc: 0x1234_5678, payload: audio)
 
-packet.encode()          // Result<[UInt8], RTPEncodingError>
-RTPPacket.decode(bytes)  // Result<RTPPacket, RTPDecodingError>
+RTPCodec.encoder.run(packet)  // Result<[UInt8], RTPEncodingError>
+RTPCodec.decoder.run(bytes)   // Result<RTPPacket, RTPDecodingError>
 packet.with(marker: true)
 RTPPacket.lens.payload   // Lens<RTPPacket, [UInt8]>
 ```
@@ -90,6 +90,7 @@ chunk completes and keeps the rest for the next chunk.
 
 ### Codec
 
+- ``RTPCodec``
 - ``RTPWire``
 - ``RTPWriter``
 - ``RTPDecodingError``

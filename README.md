@@ -769,8 +769,8 @@ import RTP
 
 // Codec: Convert values, Result with specific errors.
 let packet = RTPPacket(payloadType: 96, sequenceNumber: 1, timestamp: 352, ssrc: 0x1234_5678, payload: audio)
-packet.encode()          // Result<[UInt8], RTPEncodingError>
-RTPPacket.decode(bytes)  // Result<RTPPacket, RTPDecodingError>
+RTPCodec.encoder.run(packet)  // Result<[UInt8], RTPEncodingError>
+RTPCodec.decoder.run(bytes)   // Result<RTPPacket, RTPDecodingError>
 
 // Sender: a Stateful step; the random start is a Gen run at the boundary.
 var rng = SystemRandomNumberGenerator()
