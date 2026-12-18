@@ -45,7 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `RTSP`: an RTSP (RFC 2326) client. `RTSPCodec` reads and writes requests and responses (any method and URI, so
   AirPlay's own requests too) and splits a byte stream into messages. `RTSPClient.session` is a stream transducer over
   the pure `RTSPClientMachine`: `CSeq` numbering, persistent headers, the server's `Session` id, and responses matched
-  to requests by `CSeq`.
+  to requests by `CSeq`. `session(to:headers:layer:requests:)` runs the bytes through a `ByteStreamLayer` (new in
+  `TCP`: a pure, stateful transformation each way, such as encryption), whose state the session keeps in its own `scan`.
 - `AirPlay`: AirPlay 1 and 2 control packets as `AirPlayControlPacket` (sync `0xD4`, anchor `0xD7`, resend request
   `0xD5` and response `0xD6`, timing `0xD2`/`0xD3`), with `AirPlayControlCodec` (`Convert` values) reading the header through `RTPCodec.headerBits`. Layouts from
   shairport-sync.

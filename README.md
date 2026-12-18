@@ -790,6 +790,11 @@ RTSPClient.session(to: TCPEndpoint(host: "10.0.1.164", port: 7_000), headers: ["
 The session finishes once the requests have finished and every response has arrived, and closes
 the connection. The protocol itself is `RTSPClientMachine.step`, a pure `Stateful` step.
 
+`session(to:headers:layer:requests:)` runs the connection's bytes through a `ByteStreamLayer`: a
+pure transformation each way with its own state (AirPlay 2's encrypted stream is one). The
+session keeps the layer's state in its own `scan`, next to the protocol's, so writes are
+transformed in the order they are made and no reference type remembers anything between them.
+
 ---
 
 ## MDNS

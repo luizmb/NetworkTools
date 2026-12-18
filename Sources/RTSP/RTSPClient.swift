@@ -40,26 +40,42 @@ public enum RTSPClient {
     /// Builds a client session.
     /// - Parameters:
     ///   - endpoint: The server.
-    ///   - headers: Headers to send with every request (e.g. `User-Agent`, `DACP-ID`).
-    ///   - requests: The requests, in order.
+    ///   - headers: Headers sent with every request (`User-Agent`…).
+    ///   - requests: The requests to send, in order.
     /// - Returns: The session, waiting for its world.
     public static func session(
         to endpoint: TCPEndpoint,
         headers: RTSPHeaders = [:],
         requests: Publisher<RTSPRequest, Never>
     ) -> Reader<RTSPWorld, Publisher<RTSPClientEvent, RTSPClientError>> {
+        session(to: endpoint, headers: headers, layer: .plain, requests: requests)
+    }
+
+    /// Builds a client session whose bytes go through `layer` (AirPlay 2's encrypted stream…).
+    /// - Parameters:
+    ///   - endpoint: The server.
+    ///   - headers: Headers sent with every request (`User-Agent`…).
+    ///   - layer: Transforms the connection's bytes; its state is kept with the session's.
+    ///   - requests: The requests to send, in order.
+    /// - Returns: The session, waiting for its world.
+    public static func session<LayerState>(
+        to endpoint: TCPEndpoint,
+        headers: RTSPHeaders = [:],
+        layer: ByteStreamLayer<LayerState, TCPError>,
+        requests: Publisher<RTSPRequest, Never>
+    ) -> Reader<RTSPWorld, Publisher<RTSPClientEvent, RTSPClientError>> {
         Reader { world in
             world.transport.connect(endpoint)
                 .mapError(RTSPClientError.connection)
                 .flatMap(maxPublishers: 1) { connection in
-                    run(connection, initial: RTSPClientState(headers: headers), requests: requests)
+                    run(connection, layer: layer, initial: RTSPClientState(headers: headers), requests: requests)
                 }
         }
     }
 
-    /// Runs the machine over an open connection.
-    static func run(
+    static func run<LayerState>(
         _ connection: TCPConnection,
+        layer: ByteStreamLayer<LayerState, TCPError>,
         initial: RTSPClientState,
         requests: Publisher<RTSPRequest, Never>
     ) -> Publisher<RTSPClientEvent, RTSPClientError> {
@@ -67,11 +83,12 @@ public enum RTSPClient {
             .map(RTSPClientInput.received)
             .append(.closed)
             .tryCatch { Publisher<RTSPClientInput, Never>.just(.failed($0)) }
+        let step = RTSPLayered.step(layer)
         return requests.map(RTSPClientInput.request)
             .append(.requestsFinished)
             .merge(with: received)
-            .scan((state: initial, commands: [RTSPClientCommand]())) { fold, input in
-                let (commands, state) = RTSPClientMachine.step(input).runStateful(fold.state)
+            .scan((state: RTSPLayered(client: initial, layer: layer.initial), commands: [RTSPClientCommand]())) { fold, input in
+                let (commands, state) = step(input).runStateful(fold.state)
                 return (state: state, commands: commands)
             }
             .setFailureType(to: RTSPClientError.self)
@@ -80,7 +97,6 @@ public enum RTSPClient {
             .compactMap { $0 }
     }
 
-    /// Carries out commands in order: an event for each `emit`, `nil` once the session is over.
     static func perform(_ commands: [RTSPClientCommand], on connection: TCPConnection) -> Publisher<RTSPClientEvent?, RTSPClientError> {
         commands
             .map { command in
