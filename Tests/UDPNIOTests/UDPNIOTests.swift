@@ -2,6 +2,7 @@
 
 #if canImport(NIOPosix)
 import FP
+import Hourglass
 import NIOPosix
 import ReactiveConcurrency
 import Testing
@@ -11,7 +12,7 @@ import UDPNIO
 private let loopback = UDPBinding(host: "127.0.0.1", port: 0, reuseAddress: false, broadcast: false, multicast: nil)
 
 @Suite struct UDPNIOTests {
-    let udp = UDPTransport.nio.runReader(UDPNIOWorld(group: MultiThreadedEventLoopGroup(numberOfThreads: 1)))
+    let udp = UDPTransport.nio.runReader(UDPNIOWorld(group: MultiThreadedEventLoopGroup(numberOfThreads: 1), clock: ContinuousClock()))
 
     @Test func datagramsTravelBetweenTwoSockets() async {
         let result = await udp.bind(loopback)
@@ -29,6 +30,24 @@ private let loopback = UDPBinding(host: "127.0.0.1", port: 0, reuseAddress: fals
         let received = try? result?.get()
         #expect(received?.datagram.payload == [1, 2, 3])
         #expect(received?.datagram.remote == UDPEndpoint(host: "127.0.0.1", port: received?.senderPort ?? 0))
+    }
+
+    @Test func receivedDatagramsAreStampedFromTheWorldsClock() async {
+        let clock = TestClock()
+        let stamping = UDPTransport.nio.runReader(UDPNIOWorld(group: MultiThreadedEventLoopGroup(numberOfThreads: 1), clock: clock))
+        await clock.advance(by: .seconds(7))
+        let result = await stamping.bind(loopback)
+            .zip(stamping.bind(loopback))
+            .flatMap { receiver, sender in
+                receiver.receive
+                    .first()
+                    .merge(with: sender.send(Datagram(remote: UDPEndpoint(host: "127.0.0.1", port: receiver.localPort), payload: [9]))
+                        .flatMap { _ in Publisher<Datagram, UDPError>.empty() })
+                    .first()
+            }
+            .firstResultTask()
+            .run()
+        #expect((try? result?.get())?.receivedAt == .clock(.seconds(7)))
     }
 
     @Test func bindingAnInvalidAddressFails() async {

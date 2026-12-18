@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- `UDPNIOWorld(group:clock:)` takes the clock that stamps received datagrams. `BonjourWorld.nio(_:)` takes only
+  that world and times the querier with the same clock.
 - **Breaking:** minimum platforms are now macOS 14, iOS 17, tvOS 17 and watchOS 10 (custom `SerialExecutor`s need
   them).
 - **Breaking:** `bonjourBrowserStream(serviceType:domain:)` and `bonjourResolve(_:timeout:)` return
@@ -24,6 +26,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   running instead of on the calling thread's, which never ran.
 
 ### Added
+- `UDP`: received datagrams say when they arrived (`Datagram.receivedAt`: a `DatagramTimestamp`, either the kernel's
+  wall-clock time or a reading of an injected clock). Sockets keep at most `UDPSocket.bufferLimit` (4,096) unread
+  datagrams, dropping the oldest, so a stalled reader can't grow memory without bound.
+- `UDPNIO`: stamps each received datagram from the world's clock.
+- `UDPPosix`: a `UDPTransport` over plain POSIX sockets with kernel receive timestamps (`SO_TIMESTAMPNS` on Linux and
+  Android, `SO_TIMESTAMP` on Apple platforms), for PTP's event port. Reads run on an injected `DispatchQueue` through a
+  dispatch source, with no blocked thread. Apple platforms, Linux and Android; empty on Windows.
 - `AirPlay`: AirPlay 1 and 2 control packets as `AirPlayControlPacket` (sync `0xD4`, anchor `0xD7`, resend request
   `0xD5` and response `0xD6`, timing `0xD2`/`0xD3`), with `AirPlayControlCodec` (`Convert` values) reading the header through `RTPCodec.headerBits`. Layouts from
   shairport-sync.
@@ -40,7 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `FPMacros` (`@Lenses`, `@Prisms`).
 - `BonjourService` browses and resolves on Linux and Android: `bonjourBrowserStream(serviceType:domain:configuration:)` and
   `bonjourResolve(_:timeout:configuration:)` emit the same events as on Apple, over `MDNS` and `UDPNIO`, as
-  `Reader<BonjourWorld, Publisher<…>>` (`BonjourWorld.nio(_:clock:)`). Advertising is still Apple-only.
+  `Reader<BonjourWorld, Publisher<…>>` (`BonjourWorld.nio(_:)`). Advertising is still Apple-only.
 - `MDNS`: a pure Swift mDNS / DNS-SD querier (RFC 6762/6763). `DNSCodec`: the `DNSMessage` codec as `Convert` values (name
   compression, unknown record types kept), `MDNSQuerier` as a `Stateful` state machine (record cache, TTL expiry,
   goodbyes, cache-flush, query backoff, known-answer suppression), and `MDNS.browse` / `MDNS.resolve` sessions over a

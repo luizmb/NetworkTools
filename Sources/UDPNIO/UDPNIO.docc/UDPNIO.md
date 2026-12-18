@@ -4,18 +4,20 @@ A `UDPTransport` over SwiftNIO: unicast, broadcast and multicast. Apple platform
 
 ## Overview
 
-The transport is a `Reader` over ``UDPNIOWorld``, the event loop group, which the application owns
-and supplies at its boundary:
+The transport is a `Reader` over ``UDPNIOWorld``: the event loop group, which the application owns,
+and the clock that stamps received datagrams, both supplied at the application's boundary:
 
 ```swift
-let world = UDPNIOWorld(group: MultiThreadedEventLoopGroup(numberOfThreads: 1))
+let world = UDPNIOWorld(group: MultiThreadedEventLoopGroup(numberOfThreads: 1), clock: ContinuousClock())
 let transport = UDPTransport.nio.runReader(world)
 ```
 
 Binding sets `SO_REUSEADDR` (and `SO_REUSEPORT`) when asked, so several processes can share a port
 such as mDNS's 5353. For multicast it joins each group and sets the multicast TTL and loopback.
-Received datagrams are buffered from the moment the channel is active. Cancelling `receive`, or
-calling `close`, closes the channel.
+Received datagrams are buffered from the moment the channel is active, keeping the newest
+`UDPSocket.bufferLimit`, and each carries `receivedAt: .clock(_)`, read from the world's clock as it
+reaches the channel. SwiftNIO doesn't pass kernel timestamps on; use `UDPPosix` for those.
+Cancelling `receive`, or calling `close`, closes the channel.
 
 ## Topics
 

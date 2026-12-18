@@ -11,6 +11,7 @@ targets:
   - BonjourService
   - UDP
   - UDPNIO
+  - UDPPosix
   - MDNS
   - RTP
   - AirPlay
@@ -37,3 +38,4 @@ targets:
   - RTPTests
   - AirPlayTests
   - UDPNIOTests
+  - UDPPosixTests

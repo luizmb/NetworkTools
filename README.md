@@ -22,7 +22,7 @@ A suite of Swift packages for HTML templating, HTTP client networking, and HTTP 
 - [NetworkServer](#networkserver) — embedded NIO-backed HTTP server with a typed functional routing DSL
 - [WebSocketClient](#websocketclient) — full-duplex WebSocket client exposing a `WebSocketConnection` with `Publisher`-based receive/send; `WebSocketClientNIO` opens one over swift-nio
 - [BonjourService](#bonjourservice) — Bonjour discovery and advertising exposed as `Publisher` streams; browse and resolve on Linux and Android through `MDNS`
-- [UDP](#udp) — protocol-neutral UDP datagram transport (`UDP`), with a SwiftNIO backend (`UDPNIO`)
+- [UDP](#udp) — protocol-neutral UDP datagram transport (`UDP`), with SwiftNIO (`UDPNIO`) and POSIX (`UDPPosix`, kernel receive timestamps) backends
 - [MDNS](#mdns) — pure Swift mDNS / DNS-SD querier (RFC 6762/6763): DNS codec and query state machine, run over `UDP`
 - [AirPlay](#airplay) — AirPlay 1 and 2 control packets (sync, anchor, resend, timing) — pure
 - [RTP](#rtp) — RTP and RTCP (RFC 3550): codecs, sender state machine, sequence comparison, stream framing (RFC 4571) and a UDP sender
@@ -47,6 +47,7 @@ Android on an emulator, Windows); ❌ means the product does nothing there.
 | **BonjourService** | ✅ | ✅ | ✅ | ❌ | `Network` / `NetService` on Apple; browse and resolve through `MDNS` + `UDPNIO` on Linux and Android (no advertising there yet) |
 | **UDP** | ✅ | ✅ | ✅ | ✅ | Transport abstraction — pure |
 | **UDPNIO** | ✅ | ✅ | ✅ | ❌ | swift-nio UDP: unicast, broadcast, multicast |
+| **UDPPosix** | ✅ | ✅ | ✅ | ❌ | POSIX sockets with kernel receive timestamps (`SO_TIMESTAMPNS` / `SO_TIMESTAMP`) |
 | **MDNS** | ✅ | ✅ | ✅ | ✅ | DNS codec and querier — pure; sockets need a `UDPTransport` (none runs on Windows yet) |
 | **AirPlay** | ✅ | ✅ | ✅ | ✅ | Control-packet codec — pure |
 | **RTP** | ✅ | ✅ | ✅ | ✅ | RTP and RTCP codecs, sender, framing — pure; `RTPSession` sends over a `UDPTransport` (none runs on Windows yet) |
@@ -82,6 +83,7 @@ Add individual products to your targets as needed:
 .product(name: "BonjourService",  package: "NetworkTools"),
 .product(name: "UDP",             package: "NetworkTools"),
 .product(name: "UDPNIO",          package: "NetworkTools"),
+.product(name: "UDPPosix",        package: "NetworkTools"),
 .product(name: "MDNS",            package: "NetworkTools"),
 .product(name: "RTP",             package: "NetworkTools"),
 .product(name: "AirPlay",         package: "NetworkTools"),
@@ -664,7 +666,7 @@ import NIOPosix
 import UDPNIO
 
 let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
-let world = BonjourWorld.nio(UDPNIOWorld(group: group), clock: ContinuousClock())
+let world = BonjourWorld.nio(UDPNIOWorld(group: group, clock: ContinuousClock()))
 
 for await result in bonjourBrowserStream(serviceType: "_airplay._tcp.").runReader(world).values {
     if case let .success(.found(info)) = result {
@@ -700,14 +702,15 @@ let preferred = [IP("192.168.1.1")!, IP("::1")!].preferredAddress // -> .ipv6(::
 ## UDP
 
 `UDP` describes a datagram socket as values, so protocols over UDP (mDNS today; SSDP and others
-later) are written against it and stay free of a socket library. `UDPNIO` opens one with SwiftNIO.
+later) are written against it and stay free of a socket library. `UDPNIO` opens one with SwiftNIO;
+`UDPPosix` opens one with plain POSIX sockets and reads the kernel's receive timestamps.
 
 ```swift
 import NIOPosix
 import UDP
 import UDPNIO
 
-let transport = UDPTransport.nio.runReader(UDPNIOWorld(group: MultiThreadedEventLoopGroup(numberOfThreads: 1)))
+let transport = UDPTransport.nio.runReader(UDPNIOWorld(group: MultiThreadedEventLoopGroup(numberOfThreads: 1), clock: ContinuousClock()))
 let binding = UDPBinding(
     host: "0.0.0.0",
     port: 5_353,
@@ -724,7 +727,25 @@ transport.bind(binding)            // Publisher<UDPSocket, UDPError>, cold
 
 Nothing opens until the publisher is subscribed. Failures are `UDPError` (`bindFailed`,
 `joinFailed`, `sendFailed`, `receiveFailed`). `UDPTransport.unavailable` fails every bind, for
-platforms or tests with no sockets.
+platforms or tests with no sockets. Each socket keeps at most `UDPSocket.bufferLimit` unread
+datagrams, dropping the oldest.
+
+Every received `Datagram` says when it arrived (`receivedAt`):
+
+- **`UDPNIO`:** `.clock(_)`, read from the world's injected clock as the datagram reaches the
+  channel, so it includes the event loop's wake-up delay.
+- **`UDPPosix`:** `.kernel(sinceEpoch:)`, the kernel's wall-clock arrival time (`SO_TIMESTAMPNS` on
+  Linux and Android, `SO_TIMESTAMP` on Apple platforms). Its reads are handled on an injected
+  `DispatchQueue`, with no blocked thread:
+
+```swift
+import UDPPosix
+
+let world = UDPPosixWorld(queue: DispatchQueue(label: "udp"), clock: ContinuousClock())
+let transport = UDPTransport.posix.runReader(world)
+```
+
+Ports below 1024 (PTP's 319 and 320) need root or, on Linux, `CAP_NET_BIND_SERVICE`.
 
 ---
 

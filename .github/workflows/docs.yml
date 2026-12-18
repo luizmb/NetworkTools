@@ -45,6 +45,7 @@ jobs:
             --target BonjourService \
             --target UDP \
             --target UDPNIO \
+            --target UDPPosix \
             --target MDNS \
             --target RTP \
             --target AirPlay \

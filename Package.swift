@@ -36,6 +36,7 @@ let package = Package(
         .library(name: "MDNS", targets: ["MDNS"]),
         .library(name: "UDP", targets: ["UDP"]),
         .library(name: "UDPNIO", targets: ["UDPNIO"]),
+        .library(name: "UDPPosix", targets: ["UDPPosix"]),
         .library(name: "RTP", targets: ["RTP"]),
         .library(name: "AirPlay", targets: ["AirPlay"]),
         .library(name: "MQTT", targets: ["MQTT"]),
@@ -136,8 +137,21 @@ let package = Package(
             dependencies: [
                 "UDP",
                 .product(name: "FP", package: "FP"),
+                .product(name: "Hourglass", package: "Hourglass"),
                 .product(name: "NIOCore", package: "swift-nio", condition: .when(platforms: nioPlatforms)),
                 .product(name: "NIOPosix", package: "swift-nio", condition: .when(platforms: nioPlatforms)),
+            ] + rc
+        ),
+        // The recvmsg/CMSG calls Swift can't express, for UDPPosix (compiles to nothing on Windows).
+        .target(name: "CUDPPosix"),
+        // POSIX UDP transport with kernel receive timestamps (Apple, Linux, Android; empty on Windows).
+        .target(
+            name: "UDPPosix",
+            dependencies: [
+                "CUDPPosix",
+                "UDP",
+                .product(name: "FP", package: "FP"),
+                .product(name: "Hourglass", package: "Hourglass"),
             ] + rc
         ),
         // mDNS / DNS-SD: pure DNS codec and querier state machine, run over any UDPTransport.
@@ -320,11 +334,20 @@ let package = Package(
             ] + rc
         ),
         .testTarget(
+            name: "UDPPosixTests",
+            dependencies: [
+                "UDP",
+                "UDPPosix",
+                .product(name: "FP", package: "FP"),
+            ] + rc
+        ),
+        .testTarget(
             name: "UDPNIOTests",
             dependencies: [
                 "UDP",
                 "UDPNIO",
                 .product(name: "FP", package: "FP"),
+                .product(name: "Hourglass", package: "Hourglass"),
                 .product(name: "NIOPosix", package: "swift-nio", condition: .when(platforms: nioPlatforms)),
             ] + rc
         ),
