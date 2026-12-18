@@ -105,10 +105,12 @@ let package = Package(
             dependencies: [
                 "Core",
                 "SSE",
+                "WebSocketClient",
                 .product(name: "FP", package: "FP"),
                 .product(name: "NIOCore", package: "swift-nio", condition: .when(platforms: nioPlatforms)),
                 .product(name: "NIOPosix", package: "swift-nio", condition: .when(platforms: nioPlatforms)),
                 .product(name: "NIOHTTP1", package: "swift-nio", condition: .when(platforms: nioPlatforms)),
+                .product(name: "NIOWebSocket", package: "swift-nio", condition: .when(platforms: nioPlatforms)),
             ] + rcFull
         ),
         .target(
@@ -541,6 +543,8 @@ let package = Package(
                 "Core",
                 "NetworkServer",
                 "SSE",
+                "WebSocketClient",
+                "WebSocketClientNIO",
                 .product(name: "FP", package: "FP"),
                 .product(name: "NIOHTTP1", package: "swift-nio", condition: .when(platforms: nioPlatforms)),
                 .product(name: "NIOCore", package: "swift-nio", condition: .when(platforms: nioPlatforms)),

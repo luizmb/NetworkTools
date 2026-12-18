@@ -19,7 +19,7 @@ A suite of Swift packages for HTML templating, HTTP client networking, and HTTP 
 - [HTMLTemplating](#htmltemplating) — file-based HTML template engine with `{{}}` directives
 - [Multipeer](#multipeer) — `MultipeerConnectivity` wrapper exposing advertiser/browser/session events as `Publisher`s
 - [NetworkClient](#networkclient) — composable HTTP client: one `HTTPClient` type + pure decorators for mocking, recording, and replaying
-- [NetworkServer](#networkserver) — embedded NIO-backed HTTP server with a typed functional routing DSL, and streamed responses (Server-Sent Events via `SSE`)
+- [NetworkServer](#networkserver) — embedded NIO-backed HTTP server with a typed functional routing DSL, streamed responses (Server-Sent Events via `SSE`) and WebSocket routes
 - [WebSocketClient](#websocketclient) — full-duplex WebSocket client exposing a `WebSocketConnection` with `Publisher`-based receive/send; `WebSocketClientNIO` opens one over swift-nio
 - [BonjourService](#bonjourservice) — Bonjour discovery and advertising exposed as `Publisher` streams; browse and resolve on Linux and Android through `MDNS`
 - [UDP](#udp) — protocol-neutral UDP datagram transport (`UDP`), with SwiftNIO (`UDPNIO`) and POSIX (`UDPPosix`, kernel receive timestamps) backends
@@ -547,6 +547,23 @@ let route = when(get("/events") >=> ignoreBody() >=> response { _ in .success(.e
 
 // Clients read a stream chunk by chunk:
 let (messages, state) = SSECodec.feed(chunk).runStateful(previous)
+```
+
+### WebSocket routes
+
+A `WebSocketRoute` is a stream transducer: from the upgrade request and the client's messages to the
+messages sent back, waiting for the environment. `startServer(…, webSockets:)` upgrades matching
+paths (SwiftNIO's upgrader, as `MQTTNIO` uses) and keeps plain HTTP on the router. The server closes
+the connection when the session's publisher finishes; the client's messages finish when it closes.
+
+```swift
+import WebSocketClient   // WebSocketMessage, shared with the client
+
+let control = WebSocketRoute<Env>("/control", protocols: ["control.v1"]) { request, messages in
+    Reader { env in messages.flatMap(maxPublishers: 1) { env.handle($0) } }
+}
+_ = startServer(port: 8080, router: router, webSockets: [control, .echo("/echo")])
+    .provide(env)
 ```
 
 ---

@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `PTPTimeReceiver` are `Stateful` steps (two-step Sync, end-to-end delay, best-transmitter choice); `PTPMaths` gives the
   offset and path delay; `PTPClock` is a `Clock` running on the measured time; `PTPSession` runs either role over a
   `UDPTransport`, taking arrival times from `Datagram.receivedAt` when present. Roles use IEEE 1588g-2022's names.
+- `NetworkServer`: WebSocket routes. `WebSocketRoute` runs a session (`(Request, Publisher<WebSocketMessage, Never>) ->
+  Reader<Env, Publisher<WebSocketMessage, Never>>`) on each upgraded connection, with subprotocol negotiation; pass them
+  to `startServer(…, webSockets:)`, which keeps plain HTTP on the router.
 - `SSE`: Server-Sent Events (WHATWG HTML §9.2) as a pure codec: `SSEMessage` (events, comments, retry), an encoder
   (`Convert`) and a chunk-by-chunk decoder (`SSECodec.feed`, a `Stateful` step) that handles CRLF/LF/CR, a leading BOM
   and lines split across reads.
