@@ -18,35 +18,6 @@ public enum RTCPDecodingError: Error, Sendable, Hashable {
 /// A parser of RTCP wire data.
 public typealias RTCPParser<A> = ByteParser<A, RTCPDecodingError>
 
-/// A compound RTCP datagram: one or more packets back to back (RFC 3550 §6.1).
-public enum RTCPCompound {
-    /// Decodes every packet of a datagram.
-    /// - Parameter bytes: A whole UDP payload.
-    /// - Returns: The packets, in order, or why they could not be decoded.
-    public static func decode(_ bytes: [UInt8]) -> Result<[RTCPPacket], RTCPDecodingError> {
-        decoder.run(bytes)
-    }
-
-    /// The compound decoder as a composable `Convert`.
-    public static let decoder = Convert<[UInt8], [RTCPPacket], RTCPDecodingError> { bytes in
-        RTCPWire.compound.parse(bytes[...]).map(\.value)
-    }
-}
-
-public extension RTCPPacket {
-    /// Decodes exactly one packet.
-    /// - Parameter bytes: The packet's bytes.
-    /// - Returns: The packet, or why it could not be decoded (including bytes after it).
-    static func decode(_ bytes: [UInt8]) -> Result<RTCPPacket, RTCPDecodingError> {
-        decoder.run(bytes)
-    }
-
-    /// The single-packet decoder as a composable `Convert`.
-    static let decoder = Convert<[UInt8], RTCPPacket, RTCPDecodingError> { bytes in
-        RTCPWire.packet.parseAll(bytes[...], errors: RTCPWire.errors)
-    }
-}
-
 /// The RTCP wire-format parsers (RFC 3550 §6.4–6.7).
 public enum RTCPWire {
     static let errors = RTCPDecodingError.prism.binary
@@ -60,13 +31,13 @@ public enum RTCPWire {
     static func bytes(_ count: Int) -> RTCPParser<[UInt8]> { BinaryParser<[UInt8]>.bytes(count: count).embed(errors) }
     static func skip(_ count: Int) -> RTCPParser<Void> { BinaryParser<Void>.skip(count).embed(errors) }
 
-    /// The first two octets through ``RTCPHeaderBits/iso``, rejecting any version but 2.
+    /// The first two octets through ``RTCPCodec/headerBits``, rejecting any version but 2.
     public static let headerBits: RTCPParser<RTCPHeaderBits> = uint16
-        .map(RTCPHeaderBits.iso.get)
+        .map(RTCPCodec.headerBits.get)
         .ensure({ $0.version == 2 }, else: { .unsupportedVersion($0.version) })
 
-    /// An NTP timestamp through ``NTPTimestamp/iso``.
-    static let ntpTimestamp: RTCPParser<NTPTimestamp> = uint64.map(NTPTimestamp.iso.get)
+    /// An NTP timestamp through ``RTCPCodec/ntpTimestamp``.
+    public static let ntpTimestamp: RTCPParser<NTPTimestamp> = uint64.map(RTCPCodec.ntpTimestamp.get)
 
     /// One packet: the header, then exactly as many 32-bit words as its length field says.
     public static let packet: RTCPParser<RTCPPacket> = (RTCPParser.pure(curry(PacketHeader.init)) <*> headerBits <*> uint16)
@@ -124,10 +95,10 @@ public enum RTCPWire {
         RTCPParser.pure(curry(RTCPReceiverReport.init)) <*> uint32 <*> ByteParsers.count(count, reportBlock) <*> rest
     }
 
-    /// A 24-octet report block; its second word through ``RTCPReportBlock/lossIso``.
+    /// A 24-octet report block; its second word through ``RTCPCodec/loss``.
     public static let reportBlock: RTCPParser<RTCPReportBlock> = RTCPParser.pure(curry(RTCPReportBlock.withLoss))
         <*> uint32
-        <*> uint32.map(RTCPReportBlock.lossIso.get)
+        <*> uint32.map(RTCPCodec.loss.get)
         <*> uint32
         <*> uint32
         <*> uint32

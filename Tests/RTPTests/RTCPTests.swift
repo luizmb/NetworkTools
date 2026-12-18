@@ -30,64 +30,65 @@ private let receiverReport = RTCPPacket.receiverReport(RTCPReceiverReport(ssrc: 
             packetCount: 275,
             octetCount: 44_000
         ))
-        #expect(RTCPCompound.decode(ffmpegRTCP[1]) == .success([expected, cname]))
+        #expect(RTCPCodec.decoder.run(ffmpegRTCP[1]) == .success([expected, cname]))
     }
 
     @Test func reencodesFFmpegCompoundPacketsByteForByte() {
-        #expect(ffmpegRTCP.map { RTCPCompound.decode($0).map(RTCPCompound.encode) } == ffmpegRTCP.map { .success(.success($0)) })
+        #expect(ffmpegRTCP.map { RTCPCodec.decoder.run($0).map(RTCPCodec.encoder.run) } == ffmpegRTCP.map { .success(.success($0)) })
     }
 
     @Test func receiverReportWithNegativeLoss() {
-        #expect(RTCPPacket.decode(receiverReportBytes) == .success(receiverReport))
-        #expect(receiverReport.encode() == .success(receiverReportBytes))
+        #expect(RTCPCodec.packetDecoder.run(receiverReportBytes) == .success(receiverReport))
+        #expect(RTCPCodec.packetEncoder.run(receiverReport) == .success(receiverReportBytes))
     }
 
     @Test func goodbyeWithReason() {
         let bytes = bytes("81cb 0002 12345678 03627965")
         let goodbye = RTCPPacket.goodbye(RTCPGoodbye(sources: [0x1234_5678], reason: Array("bye".utf8)))
-        #expect(RTCPPacket.decode(bytes) == .success(goodbye))
-        #expect(goodbye.encode() == .success(bytes))
+        #expect(RTCPCodec.packetDecoder.run(bytes) == .success(goodbye))
+        #expect(RTCPCodec.packetEncoder.run(goodbye) == .success(bytes))
     }
 
     @Test func goodbyeWithoutReason() {
         let bytes = bytes("82cb 0002 12345678 87654321")
         let goodbye = RTCPPacket.goodbye(RTCPGoodbye(sources: [0x1234_5678, 0x8765_4321], reason: nil))
-        #expect(RTCPPacket.decode(bytes) == .success(goodbye))
-        #expect(goodbye.encode() == .success(bytes))
+        #expect(RTCPCodec.packetDecoder.run(bytes) == .success(goodbye))
+        #expect(RTCPCodec.packetEncoder.run(goodbye) == .success(bytes))
     }
 
     @Test func applicationPacket() {
         let bytes = bytes("83cc 0003 12345678 41424344 01020304")
         let application = RTCPPacket.application(RTCPApplication(subtype: 3, ssrc: 0x1234_5678, name: 0x4142_4344, data: [1, 2, 3, 4]))
-        #expect(RTCPPacket.decode(bytes) == .success(application))
-        #expect(application.encode() == .success(bytes))
+        #expect(RTCPCodec.packetDecoder.run(bytes) == .success(application))
+        #expect(RTCPCodec.packetEncoder.run(application) == .success(bytes))
     }
 
     /// RFC 4585 PLI (PT 206, FMT 1), which this codec doesn't interpret, kept as it is.
     @Test func unknownPacketTypesAreKept() {
         let bytes = bytes("81ce 0002 12345678 87654321")
         let unknown = RTCPPacket.other(RTCPUnknownPacket(packetType: 206, count: 1, body: bytes.suffix(8)))
-        #expect(RTCPPacket.decode(bytes) == .success(unknown))
-        #expect(unknown.encode() == .success(bytes))
+        #expect(RTCPCodec.packetDecoder.run(bytes) == .success(unknown))
+        #expect(RTCPCodec.packetEncoder.run(unknown) == .success(bytes))
     }
 
     @Test func emptySourceDescriptionChunkIsOneWordOfNulls() {
         let chunk = RTCPPacket.sourceDescription([RTCPSourceDescription(source: 7)])
-        #expect(chunk.encode() == .success(bytes("81ca 0002 00000007 00000000")))
-        #expect(chunk.encode().map(RTCPPacket.decode) == .success(.success(chunk)))
+        #expect(RTCPCodec.packetEncoder.run(chunk) == .success(bytes("81ca 0002 00000007 00000000")))
+        #expect(RTCPCodec.packetEncoder.run(chunk).map(RTCPCodec.packetDecoder.run) == .success(.success(chunk)))
     }
 
     @Test func paddingIsRemoved() {
-        #expect(RTCPPacket.decode(bytes("a0c9 0002 01020304 00000004")) == .success(.receiverReport(RTCPReceiverReport(ssrc: 0x0102_0304))))
+        let padded = RTCPCodec.packetDecoder.run(bytes("a0c9 0002 01020304 00000004"))
+        #expect(padded == .success(.receiverReport(RTCPReceiverReport(ssrc: 0x0102_0304))))
     }
 
     @Test func rejectsBadPackets() {
-        #expect(RTCPPacket.decode(bytes("40c9 0001 01020304")) == .failure(.unsupportedVersion(1)))
-        #expect(RTCPPacket.decode(bytes("a0c9 0001 01020300")) == .failure(.invalidPadding(count: 0, available: 4)))
-        #expect(RTCPPacket.decode(bytes("80c9 0002 01020304")).isFailure)
-        #expect(RTCPPacket.decode(bytes("81c9 0001 01020304")).isFailure)
-        #expect(RTCPCompound.decode([]).isFailure)
-        #expect(RTCPPacket.decode(receiverReportBytes + receiverReportBytes).isFailure)
+        #expect(RTCPCodec.packetDecoder.run(bytes("40c9 0001 01020304")) == .failure(.unsupportedVersion(1)))
+        #expect(RTCPCodec.packetDecoder.run(bytes("a0c9 0001 01020300")) == .failure(.invalidPadding(count: 0, available: 4)))
+        #expect(RTCPCodec.packetDecoder.run(bytes("80c9 0002 01020304")).isFailure)
+        #expect(RTCPCodec.packetDecoder.run(bytes("81c9 0001 01020304")).isFailure)
+        #expect(RTCPCodec.decoder.run([]).isFailure)
+        #expect(RTCPCodec.packetDecoder.run(receiverReportBytes + receiverReportBytes).isFailure)
     }
 
     @Test func refusesFieldsWiderThanTheWire() {
@@ -101,14 +102,17 @@ private let receiverReport = RTCPPacket.receiverReport(RTCPReceiverReport(ssrc: 
             delaySinceLastSenderReport: 0
         )
         let tooLost = RTCPPacket.receiverReport(RTCPReceiverReport(ssrc: 1, reports: [block]))
-        #expect(tooLost.encode() == .failure(.cumulativeLostOutOfRange(0x80_0000)))
-        #expect(RTCPPacket.goodbye(RTCPGoodbye(sources: Array(repeating: 1, count: 32))).encode() == .failure(.tooManyEntries(32)))
-        #expect(RTCPPacket.application(RTCPApplication(subtype: 32, ssrc: 1, name: 0)).encode() == .failure(.countOutOfRange(32)))
-        #expect(RTCPPacket.receiverReport(RTCPReceiverReport(ssrc: 1, extensions: [1, 2])).encode() == .failure(.notWordAligned(2)))
+        #expect(RTCPCodec.packetEncoder.run(tooLost) == .failure(.cumulativeLostOutOfRange(0x80_0000)))
+        let crowded = RTCPPacket.goodbye(RTCPGoodbye(sources: Array(repeating: 1, count: 32)))
+        let subtype = RTCPPacket.application(RTCPApplication(subtype: 32, ssrc: 1, name: 0))
+        let unaligned = RTCPPacket.receiverReport(RTCPReceiverReport(ssrc: 1, extensions: [1, 2]))
+        #expect(RTCPCodec.packetEncoder.run(crowded) == .failure(.tooManyEntries(32)))
+        #expect(RTCPCodec.packetEncoder.run(subtype) == .failure(.countOutOfRange(32)))
+        #expect(RTCPCodec.packetEncoder.run(unaligned) == .failure(.notWordAligned(2)))
         let longReason = RTCPPacket.goodbye(RTCPGoodbye(sources: [], reason: Array(repeating: 65, count: 256)))
-        #expect(longReason.encode() == .failure(.textTooLong(256)))
+        #expect(RTCPCodec.packetEncoder.run(longReason) == .failure(.textTooLong(256)))
         let reserved = RTCPSourceDescription(source: 1, items: [RTCPSourceDescriptionItem(type: 0, value: [])])
-        #expect(RTCPPacket.sourceDescription([reserved]).encode() == .failure(.reservedItemType))
+        #expect(RTCPCodec.packetEncoder.run(RTCPPacket.sourceDescription([reserved])) == .failure(.reservedItemType))
     }
 }
 
@@ -164,17 +168,17 @@ private let receiverReport = RTCPPacket.receiverReport(RTCPReceiverReport(ssrc: 
     @Test func everyEncodableCompoundDecodesBackToItself() {
         var rng = SplitMix64(seed: 6_550)
         let compounds = Self.packet.array(ofCount: TestGen<Int>.int(in: 1...4)).array(ofCount: 500).run(&rng)
-        #expect(!compounds.contains { RTCPCompound.encode($0).map(RTCPCompound.decode) != .success(.success($0)) })
+        #expect(!compounds.contains { RTCPCodec.encoder.run($0).map(RTCPCodec.decoder.run) != .success(.success($0)) })
     }
 
     @Test func lossWordIsoIsLosslessOnTheWord() {
         var rng = SplitMix64(seed: 24)
-        let iso = RTCPReportBlock.lossIso
+        let iso = RTCPCodec.loss
         #expect(word.array(ofCount: 10_000).run(&rng).allSatisfy { iso.reverseGet(iso.get($0)) == $0 })
     }
 
     @Test func headerBitsIsoIsLosslessForEveryWord() {
-        #expect((0...UInt16.max).allSatisfy { RTCPHeaderBits.iso.reverseGet(RTCPHeaderBits.iso.get($0)) == $0 })
+        #expect((0...UInt16.max).allSatisfy { RTCPCodec.headerBits.reverseGet(RTCPCodec.headerBits.get($0)) == $0 })
     }
 }
 
@@ -186,7 +190,7 @@ private let receiverReport = RTCPPacket.receiverReport(RTCPReceiverReport(ssrc: 
     }
 
     @Test func countsPacketsAndPayloadOctets() {
-        let packets = ffmpegPCMU.compactMap { try? RTPPacket.decode($0).get() }
+        let packets = ffmpegPCMU.compactMap { try? RTPCodec.decoder.run($0).get() }
         let counted = packets.reduce(RTCPSenderStatistics()) { RTCPSenderStatistics.count($1).runStateful($0).1 }
         #expect(counted == RTCPSenderStatistics(packetCount: 10, octetCount: 400))
         let time = NTPTimestamp(seconds: 1, fraction: 2)

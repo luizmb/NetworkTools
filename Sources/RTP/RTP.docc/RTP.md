@@ -62,7 +62,9 @@ RTPSession.send(media, to: UDPEndpoint(host: "192.168.1.20", port: 6_000), bindi
 
 ### RTCP
 
-``RTCPCompound`` decodes and encodes compound datagrams of ``RTCPPacket``s: sender reports
+``RTCPCodec`` decodes and encodes compound datagrams of ``RTCPPacket``s (``RTCPCodec/decoder``,
+``RTCPCodec/encoder``; single packets with ``RTCPCodec/packetDecoder`` and
+``RTCPCodec/packetEncoder``): sender reports
 (``RTCPSenderReport``), receiver reports (``RTCPReceiverReport``) with their ``RTCPReportBlock``s,
 source descriptions, BYE and APP. Other packet types (such as RFC 4585 feedback) are kept as
 ``RTCPUnknownPacket``. Padding is removed when decoding and never written.
@@ -75,7 +77,7 @@ usual minimum).
 
 ```swift
 let report = statistics.senderReport(ssrc: ssrc, at: .since1970(wallClock), rtpTimestamp: mediaTime)
-RTCPCompound.encode([.senderReport(report), .sourceDescription([RTCPSourceDescription(source: ssrc, items: [.text(RTCPSourceDescriptionItem.cname, "pi@studio")])])])
+RTCPCodec.encoder.run([.senderReport(report), .sourceDescription([RTCPSourceDescription(source: ssrc, items: [.text(RTCPSourceDescriptionItem.cname, "pi@studio")])])])
 ```
 
 ### Receiving
@@ -135,7 +137,7 @@ chunk completes and keeps the rest for the next chunk.
 
 ### RTCP
 
-- ``RTCPCompound``
+- ``RTCPCodec``
 - ``RTCPPacket``
 - ``RTCPPacketType``
 - ``RTCPSenderReport``

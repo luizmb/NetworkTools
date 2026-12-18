@@ -24,29 +24,6 @@ public enum RTCPEncodingError: Error, Sendable, Hashable {
 /// An encoder of RTCP wire data.
 public typealias RTCPEncoder<A> = ByteEncoder<A, RTCPEncodingError>
 
-public extension RTCPCompound {
-    /// Encodes packets back to back as one datagram.
-    /// - Parameter packets: The packets, in order (RFC 3550 asks for an SR or RR first).
-    /// - Returns: The bytes, or why a packet can't be encoded.
-    static func encode(_ packets: [RTCPPacket]) -> Result<[UInt8], RTCPEncodingError> {
-        encoder.run(packets)
-    }
-
-    /// The compound encoder as a composable `Convert`.
-    static var encoder: RTCPEncoder<[RTCPPacket]> { ByteEncoders.many(RTCPWriter.packet) }
-}
-
-public extension RTCPPacket {
-    /// Encodes the packet, without padding.
-    /// - Returns: The bytes, or why the packet can't be encoded.
-    func encode() -> Result<[UInt8], RTCPEncodingError> {
-        Self.encoder.run(self)
-    }
-
-    /// The single-packet encoder as a composable `Convert` (``RTCPWriter/packet``).
-    static var encoder: RTCPEncoder<RTCPPacket> { RTCPWriter.packet }
-}
-
 /// The RTCP wire-format encoders.
 public enum RTCPWriter {
     static let uint8: RTCPEncoder<UInt8> = .byte
@@ -98,7 +75,7 @@ public enum RTCPWriter {
         body.flatMap { body in
             field > UInt8(RTCPHeaderBits.maximumCount) ? .failure(.countOutOfRange(field))
                 : body.count / 4 > Int(UInt16.max) ? .failure(.packetTooLong(body.count + 4))
-                : (uint16.contramap(RTCPHeaderBits.iso.reverseGet) <> uint16.contramap { _ in UInt16(body.count / 4) })
+                : (uint16.contramap(RTCPCodec.headerBits.reverseGet) <> uint16.contramap { _ in UInt16(body.count / 4) })
                 .run(RTCPHeaderBits(version: 2, hasPadding: false, count: field, packetType: type))
                 .map { $0 + body }
         }
@@ -106,7 +83,7 @@ public enum RTCPWriter {
 
     /// SR body.
     static let senderReport: RTCPEncoder<RTCPSenderReport> = uint32.contramap(RTCPSenderReport.lens.ssrc.get)
-        <> uint64.contramap(NTPTimestamp.iso.reverseGet).contramap(RTCPSenderReport.lens.ntpTimestamp.get)
+        <> uint64.contramap(RTCPCodec.ntpTimestamp.reverseGet).contramap(RTCPSenderReport.lens.ntpTimestamp.get)
         <> uint32.contramap(RTCPSenderReport.lens.rtpTimestamp.get)
         <> uint32.contramap(RTCPSenderReport.lens.packetCount.get)
         <> uint32.contramap(RTCPSenderReport.lens.octetCount.get)
@@ -118,9 +95,9 @@ public enum RTCPWriter {
         <> ByteEncoders.many(reportBlock).contramap(RTCPReceiverReport.lens.reports.get)
         <> words.contramap(RTCPReceiverReport.lens.extensions.get)
 
-    /// A 24-octet report block; its second word through ``RTCPReportBlock/lossIso``.
+    /// A 24-octet report block; its second word through ``RTCPCodec/loss``.
     public static let reportBlock: RTCPEncoder<RTCPReportBlock> = (uint32.contramap(RTCPReportBlock.lens.ssrc.get)
-        <> uint32.contramap(RTCPReportBlock.lossIso.reverseGet).contramap(RTCPReportBlock.loss)
+        <> uint32.contramap(RTCPCodec.loss.reverseGet).contramap(RTCPReportBlock.loss)
         <> uint32.contramap(RTCPReportBlock.lens.extendedHighestSequence.get)
         <> uint32.contramap(RTCPReportBlock.lens.jitter.get)
         <> uint32.contramap(RTCPReportBlock.lens.lastSenderReport.get)

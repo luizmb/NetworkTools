@@ -785,8 +785,8 @@ let (frames, buffer) = RTPFraming.rfc4571.feed(chunk).runStateful(RTPFrameBuffer
 
 // RTCP: compound datagrams; sender reports from Stateful statistics.
 let statistics = RTCPSenderStatistics.count(packet).runStateful(previous).1
-RTCPCompound.encode([.senderReport(statistics.senderReport(ssrc: ssrc, at: .since1970(wallClock), rtpTimestamp: mediaTime))])
-RTCPCompound.decode(datagram)   // Result<[RTCPPacket], RTCPDecodingError>
+RTCPCodec.encoder.run([.senderReport(statistics.senderReport(ssrc: ssrc, at: .since1970(wallClock), rtpTimestamp: mediaTime))])
+RTCPCodec.decoder.run(datagram)   // Result<[RTCPPacket], RTCPDecodingError>
 
 // UDP: each RTPMedia chunk becomes the next packet; optional pacing at the media clock rate.
 RTPSession.send(media, to: receiver, binding: anyPort, start: start, pacing: RTPPacing(clockRate: 44_100))

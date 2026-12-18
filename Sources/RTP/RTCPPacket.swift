@@ -3,7 +3,7 @@
 import FP
 import FPMacros
 
-/// An RTCP packet (RFC 3550 §6). Packets travel in compound datagrams; see ``RTCPCompound``.
+/// An RTCP packet (RFC 3550 §6). Packets travel in compound datagrams; see ``RTCPCodec``.
 ///
 /// RTCP padding (the P bit, used with encryption) is removed when decoding and never written, so
 /// re-encoding a padded packet gives the same packet without it.
@@ -50,15 +50,9 @@ public extension NTPTimestamp {
     /// Seconds from 1900-01-01 to the Unix epoch.
     static let unixEpochOffset: UInt64 = 2_208_988_800
 
-    /// The 64-bit wire word ↔ seconds and fraction.
-    static let iso: Iso<UInt64, NTPTimestamp> = CoreFP.iso(
-        get: { NTPTimestamp(seconds: UInt32(truncatingIfNeeded: $0 >> 32), fraction: UInt32(truncatingIfNeeded: $0)) },
-        reverseGet: { UInt64($0.seconds) << 32 | UInt64($0.fraction) }
-    )
-
     /// The middle 32 bits, as receiver reports echo them in "last SR" (LSR).
     var middle32: UInt32 {
-        UInt32(truncatingIfNeeded: NTPTimestamp.iso.reverseGet(self) >> 16)
+        seconds << 16 | fraction >> 16
     }
 
     /// The NTP time of a moment given as time since the Unix epoch. The caller reads the wall
@@ -127,13 +121,6 @@ public struct RTCPReportBlock: Sendable, Hashable {
 public extension RTCPReportBlock {
     /// The range a 24-bit signed cumulative loss can hold.
     static let cumulativeLostRange: ClosedRange<Int32> = -0x80_0000...0x7F_FFFF
-
-    /// The second word: fraction lost (8 bits) and cumulative lost (24-bit signed) ↔ the pair.
-    /// `reverseGet` keeps the low 24 bits of the loss.
-    static let lossIso: Iso<UInt32, (fractionLost: UInt8, cumulativeLost: Int32)> = CoreFP.iso(
-        get: { word in (fractionLost: UInt8(truncatingIfNeeded: word >> 24), cumulativeLost: Int32(bitPattern: word << 8) >> 8) },
-        reverseGet: { loss in UInt32(loss.fractionLost) << 24 | UInt32(bitPattern: loss.cumulativeLost) & 0x00FF_FFFF }
-    )
 }
 
 /// One SDES chunk: a source and its items (RFC 3550 §6.5).
@@ -232,24 +219,6 @@ public struct RTCPHeaderBits: Sendable, Hashable {
 }
 
 public extension RTCPHeaderBits {
-    /// The 16-bit word ↔ its fields; `reverseGet` masks each field to its width.
-    static let iso: Iso<UInt16, RTCPHeaderBits> = CoreFP.iso(
-        get: { word in
-            RTCPHeaderBits(
-                version: UInt8(truncatingIfNeeded: word >> 14),
-                hasPadding: word & 0x2000 != 0,
-                count: UInt8(truncatingIfNeeded: word >> 8) & 0x1F,
-                packetType: UInt8(truncatingIfNeeded: word)
-            )
-        },
-        reverseGet: { bits in
-            UInt16(bits.version & 0x03) << 14
-                | (bits.hasPadding ? 0x2000 : 0)
-                | UInt16(bits.count & 0x1F) << 8
-                | UInt16(bits.packetType)
-        }
-    )
-
     /// The most reports, chunks or sources one packet can count.
     static let maximumCount = 31
 }
