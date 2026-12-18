@@ -20,14 +20,11 @@ public enum SDPDecodingError: Error, Sendable, Hashable {
 /// The SDP text format (RFC 4566), kept apart from the ``SessionDescription`` model.
 public enum SDPCodec {
     /// Decodes a description. Lines may end in CRLF or a bare LF; empty lines are skipped.
-    public static let decoder = Convert<String, SessionDescription, SDPDecodingError> { text in
-        SDPWire.lines(text).flatMap { lines in SDPWire.session.rawValue.runStateful(lines[...]).0 }
-    }
+    public static let decoder: Convert<String, SessionDescription, SDPDecodingError> =
+        Convert(SDPWire.lines) >>> Convert { lines in SDPWire.session.rawValue.runStateful(lines[...]).0 }
 
     /// Encodes a description, each line ending in CRLF, in the order the model holds them.
-    public static let encoder = Convert<SessionDescription, String, Never> { description in
-        .success(SDPWriter.lines(description).map { "\($0.type)=\($0.value)\r\n" }.joined())
-    }
+    public static let encoder: Convert<SessionDescription, String, Never> = SDPWriter.session
 }
 
 /// One `<type>=<value>` line and where it was.
@@ -209,17 +206,32 @@ enum SDPWire {
 }
 
 /// The lines a description encodes to.
+/// The SDP writer, as `Convert`s into `String` composed with `<>` and `contramap`.
 enum SDPWriter {
-    typealias Line = (type: Character, value: String)
+    typealias Printer<A> = Convert<A, String, Never>
 
-    static func lines(_ description: SessionDescription) -> [Line] {
-        let header: [Line] = [("v", String(description.version)), ("o", origin(description.origin)), ("s", description.name)]
-        let media: [Line] = description.media.flatMap(section)
-        return header + description.fields.map(field) + media
+    static let session: Printer<SessionDescription> =
+        line("v").contramap { String($0.version) }
+            <> line("o").contramap { origin($0.origin) }
+            <> line("s").contramap(\.name)
+            <> many(field).contramap(\.fields)
+            <> many(section).contramap(\.media)
+
+    static let section: Printer<SDPMedia> = line("m").contramap(mediaLine) <> many(field).contramap(\.fields)
+
+    static let field = Printer<SDPField> { field in
+        let (type, value) = typeAndValue(field)
+        return line(type).run(value)
     }
 
-    static func section(_ media: SDPMedia) -> [Line] {
-        [("m", mediaLine(media))] + media.fields.map(field)
+    /// One `type=value` line, CRLF-terminated.
+    static func line(_ type: Character) -> Printer<String> {
+        Printer<String> { .success("\(type)=\($0)\r\n") }
+    }
+
+    /// Every element with `printer`, in order.
+    static func many<A>(_ printer: Printer<A>) -> Printer<[A]> {
+        Printer<[A]> { values in .success(values.map { printer.run($0).get() }.joined()) }
     }
 
     static func origin(_ origin: SDPOrigin) -> String {
@@ -232,7 +244,7 @@ enum SDPWriter {
             .joined(separator: " ")
     }
 
-    static func field(_ field: SDPField) -> Line {
+    static func typeAndValue(_ field: SDPField) -> (Character, String) {
         switch field {
         case let .information(value): ("i", value)
         case let .uri(value): ("u", value)

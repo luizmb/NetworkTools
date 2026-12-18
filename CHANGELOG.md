@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `UDPPosix`: a `UDPTransport` over plain POSIX sockets with kernel receive timestamps (`SO_TIMESTAMPNS` on Linux and
   Android, `SO_TIMESTAMP` on Apple platforms), for PTP's event port. Reads run on an injected `DispatchQueue` through a
   dispatch source, with no blocked thread. Apple platforms, Linux and Android; empty on Windows.
+- `Core`: `Convert` composes as an arrow: `first >>> second` (and `<<<`, `andThen`) runs `second` on `first`'s output,
+  stopping at the first failure.
 - `PropertyList`: a typed, `Sendable` property list value (`PropertyList`, with prisms) and a pure binary plist
   (`bplist00`) codec, `BinaryPropertyListCodec`, needing no Foundation. Deterministic output (sorted keys); the decoder
   rejects cycles, missing references, non-string keys and nesting deeper than 128.

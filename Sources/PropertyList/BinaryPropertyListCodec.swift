@@ -37,11 +37,12 @@ public enum BinaryPropertyListCodec {
     public static let maximumDepth = 128
 
     /// Decodes a binary property list's top object.
-    public static let decoder = Convert<[UInt8], PropertyList, PropertyListDecodingError>(BinaryPropertyListReader.read)
+    public static let decoder: Convert<[UInt8], PropertyList, PropertyListDecodingError> =
+        BinaryPropertyListReader.signature >>> BinaryPropertyListReader.document >>> BinaryPropertyListReader.root
 
     /// Encodes a value as a binary property list: one object per value (no sharing), dictionary
     /// keys in sorted order, so equal values always give the same bytes.
-    public static let encoder = Convert<PropertyList, [UInt8], Never> { .success(BinaryPropertyListWriter.write($0)) }
+    public static let encoder: Convert<PropertyList, [UInt8], Never> = BinaryPropertyListWriter.encoder
 }
 
 // MARK: - Reading
@@ -68,15 +69,23 @@ enum BinaryPropertyListReader {
     static let magic = Array("bplist00".utf8)
     static let trailerSize = 32
 
-    static func read(_ bytes: [UInt8]) -> Result<PropertyList, PropertyListDecodingError> {
-        guard bytes.count >= magic.count + trailerSize, Array(bytes.prefix(magic.count)) == magic else {
-            return .failure(.notBinaryPropertyList)
+    /// Accepts the bytes when they start with `bplist00` and can hold a trailer.
+    static let signature = Convert<[UInt8], [UInt8], PropertyListDecodingError> { bytes in
+        bytes.count >= magic.count + trailerSize && Array(bytes.prefix(magic.count)) == magic
+            ? .success(bytes)
+            : .failure(.notBinaryPropertyList)
+    }
+
+    /// Reads the trailer and the offset table: where every object starts.
+    static let document = Convert<[UInt8], Document, PropertyListDecodingError> { bytes in
+        trailer(bytes).flatMap { trailer in
+            offsets(bytes, trailer).map { Document(bytes: bytes, trailer: trailer, offsets: $0) }
         }
-        return trailer(bytes).flatMap { trailer in
-            offsets(bytes, trailer).flatMap { offsets in
-                resolve(trailer.topObject, in: Document(bytes: bytes, trailer: trailer, offsets: offsets), path: [])
-            }
-        }
+    }
+
+    /// Resolves the top object and everything it references.
+    static let root = Convert<Document, PropertyList, PropertyListDecodingError> { document in
+        resolve(document.trailer.topObject, in: document, path: [])
     }
 
     static func unsigned(size: Int) -> BinaryParser<Int> {
