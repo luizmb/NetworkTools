@@ -40,6 +40,7 @@ let package = Package(
         .library(name: "TCP", targets: ["TCP"]),
         .library(name: "TCPNIO", targets: ["TCPNIO"]),
         .library(name: "RTSP", targets: ["RTSP"]),
+        .library(name: "EncryptedStream", targets: ["EncryptedStream"]),
         .library(name: "RTP", targets: ["RTP"]),
         .library(name: "AirPlay", targets: ["AirPlay"]),
         .library(name: "TLV8", targets: ["TLV8"]),
@@ -186,6 +187,15 @@ let package = Package(
                 .product(name: "FP", package: "FP"),
                 .product(name: "FPMacros", package: "FP"),
             ] + rcFull
+        ),
+        // HomeKit encrypted-stream framing (ChaCha20-Poly1305, injected) over any TCPConnection.
+        .target(
+            name: "EncryptedStream",
+            dependencies: [
+                "TCP",
+                .product(name: "FP", package: "FP"),
+                .product(name: "FPMacros", package: "FP"),
+            ]
         ),
         // mDNS / DNS-SD: pure DNS codec and querier state machine, run over any UDPTransport.
         .target(
@@ -424,6 +434,14 @@ let package = Package(
                 "UDPPosix",
                 .product(name: "FP", package: "FP"),
             ] + rc
+        ),
+        .testTarget(
+            name: "EncryptedStreamTests",
+            dependencies: [
+                "EncryptedStream",
+                "TCP",
+                .product(name: "FP", package: "FP"),
+            ]
         ),
         .testTarget(
             name: "RTSPTests",

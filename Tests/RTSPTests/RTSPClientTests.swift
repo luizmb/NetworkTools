@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
 import FP
 import ReactiveConcurrency
 import RTSP
@@ -147,6 +148,36 @@ private let server = TCPEndpoint(host: "10.0.0.2", port: 7_000)
         #expect(bodies == ["*=*", "/info=/info"])
     }
 
+    @Test func aLayerSeesEveryWriteInOrderWithItsStateKeptByTheSession() async {
+        let requests = Publisher<RTSPRequest, Never>.sequence([
+            RTSPRequest(method: .options, uri: "*"),
+            RTSPRequest(method: .get, uri: "/info"),
+            RTSPRequest(method: .get, uri: "/x"),
+        ])
+        let wire = Untagging()
+        let events = await RTSPClient.session(to: server, layer: counterTagging, requests: requests)
+            .runReader(RTSPWorld(transport: wire.wrapping(echoServer())))
+            .collect()
+            .firstResultTask()
+            .run()
+        #expect((try? events?.get())?.count == 3)
+        #expect(wire.tags == [0, 1, 2])
+    }
+
+    @Test func aLayerFailureFailsTheSession() async {
+        let refusing = ByteStreamLayer<NoLayerState, TCPError>(
+            initial: NoLayerState(),
+            outbound: { _ in .pure(.failure(.connectionLost("sealing failed"))) },
+            inbound: { .pure(.success($0)) }
+        )
+        let result = await RTSPClient.session(to: server, layer: refusing, requests: .just(RTSPRequest(method: .options, uri: "*")))
+            .runReader(RTSPWorld(transport: echoServer()))
+            .collect()
+            .firstResultTask()
+            .run()
+        #expect(result == .failure(.connection(.connectionLost("sealing failed"))))
+    }
+
     @Test func aFailedConnectionFailsTheSession() async {
         let result = await RTSPClient.session(to: server, requests: .empty())
             .runReader(RTSPWorld(transport: .unavailable))
@@ -154,5 +185,42 @@ private let server = TCPEndpoint(host: "10.0.0.2", port: 7_000)
             .firstResultTask()
             .run()
         #expect(result == .failure(.connection(.connectionFailed("this runtime does not open TCP connections"))))
+    }
+}
+
+/// A layer that prefixes every write with a running counter: stands in for a cipher's nonce.
+private let counterTagging = ByteStreamLayer<UInt8, TCPError>(
+    initial: 0,
+    outbound: { bytes in
+        Stateful { counter in
+            let tag = counter
+            counter &+= 1
+            return .success([tag] + bytes)
+        }
+    },
+    inbound: { .pure(.success($0)) }
+)
+
+/// Strips the tag `counterTagging` adds and records it.
+/// Test double shared between the session's send tasks and the test; state is guarded by `lock`.
+private final class Untagging: @unchecked Sendable {
+    private let lock = NSLock()
+    private var seen: [UInt8] = []
+
+    var tags: [UInt8] { lock.withLock { seen } }
+
+    func wrapping(_ transport: TCPTransport) -> TCPTransport {
+        TCPTransport { endpoint in
+            transport.connect(endpoint).map { connection in
+                TCPConnection(
+                    receive: connection.receive,
+                    send: { bytes in
+                        self.lock.withLock { self.seen.append(bytes.first ?? 0xFF) }
+                        return connection.send(Array(bytes.dropFirst()))
+                    },
+                    close: connection.close
+                )
+            }
+        }
     }
 }

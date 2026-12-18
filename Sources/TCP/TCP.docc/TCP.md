@@ -15,9 +15,15 @@ Connecting is cold: nothing opens until the publisher is subscribed. A ``TCPConn
 the bytes it receives as a `receive` publisher, and `send` and `close` as publishers too.
 ``TCPTransport/unavailable`` fails every connect, for platforms or tests without sockets.
 
+A ``ByteStreamLayer`` transforms a connection's bytes each way (framing, encryption) as pure
+`Stateful` steps. A protocol that runs its connection through a `scan` keeps the layer's state
+next to its own; ``ByteStreamLayer/plain`` leaves the bytes as they are.
+
 ## Topics
 
 - ``TCPTransport``
 - ``TCPConnection``
 - ``TCPEndpoint``
 - ``TCPError``
+- ``ByteStreamLayer``
+- ``NoLayerState``
