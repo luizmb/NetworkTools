@@ -26,6 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   running instead of on the calling thread's, which never ran.
 
 ### Added
+- `MDNS.advertise(_:configuration:until:)`: a Multicast DNS responder (RFC 6762 §8–§10) for advertising DNS-SD
+  services from any platform, Linux included. `MDNSResponder.step` is a pure `Stateful` state machine: probing with
+  renaming on conflict and the simultaneous-probe tie-break, announcing, answering (additionals, known-answer
+  suppression, unicast and legacy replies) and goodbyes. The random first-probe delay is a `Gen`
+  (`MDNSResponderConfiguration.randomProbeDelay()`).
 - `PTP`: IEEE 1588-2019 Precision Time Protocol over UDP. `PTPCodec` (`Convert` values) reads and writes Sync,
   Delay_Req, Follow_Up, Delay_Resp, Announce and Signaling messages with their TLVs; `PTPTimeTransmitter` and
   `PTPTimeReceiver` are `Stateful` steps (two-step Sync, end-to-end delay, best-transmitter choice); `PTPMaths` gives the

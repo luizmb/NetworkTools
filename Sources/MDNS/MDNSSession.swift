@@ -154,7 +154,7 @@ public enum MDNS {
     }
 
     /// The session clock, read when subscribed: a one-shot effect, not a value captured early.
-    private static func now(_ clock: AnyClock<Duration>) -> Publisher<Duration, Never> {
+    static func now(_ clock: AnyClock<Duration>) -> Publisher<Duration, Never> {
         Publisher { continuation in continuation.yield(clock.now.offset) }
     }
 

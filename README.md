@@ -888,6 +888,35 @@ MDNS.resolve(instance: DNSName("Kitchen._airplay._tcp.local."), timeout: .second
 Undecodable packets and failed sends arrive on the success side as `MDNSDiagnostic` values, so they
 never end a browse; `MDNSError` is kept for a socket that can't open or a resolve that times out.
 
+### Advertising
+
+`MDNS.advertise` makes a host findable over Bonjour from any platform, e.g. a Raspberry Pi that an
+iPhone should see. `MDNSResponder.step` is the pure state machine behind it (RFC 6762 §8–§10):
+
+- **Probing:** three probes 250 ms apart for the host name and each service instance. A name
+  another host already holds is renamed (`Living Room` → `Living Room (2)`, `pi` → `pi-2`); a
+  simultaneous probe is settled by the RFC's tie-break.
+- **Announcing:** two announcements 1 s apart, unique records with the cache-flush bit.
+- **Answering:** PTR, SRV, TXT and address questions, with the records a resolver needs next as
+  additionals, known-answer suppression, unicast replies when asked, and classic DNS replies to
+  legacy queriers.
+- **Goodbye:** when `until` emits, announced records are withdrawn with TTL 0.
+
+```swift
+var rng = SystemRandomNumberGenerator()
+let configuration = MDNSResponderConfiguration(probeDelay: MDNSResponderConfiguration.randomProbeDelay().run(&rng))
+let advertisement = MDNSAdvertisement(
+    host: "raspberrypi",
+    addresses: [[192, 168, 1, 50]],
+    services: [MDNSAdvertisedService(instance: "Living Room", type: DNSName("_airplay._tcp.local."), port: 7_000, txt: ["model=Pi"])]
+)
+
+MDNS.advertise(advertisement, configuration: configuration, until: stop)
+    .runReader(world)   // Publisher<Either<MDNSDiagnostic, MDNSResponderEvent>, MDNSError>
+```
+
+The random first-probe delay the RFC asks for is a `Gen`, drawn at the boundary.
+
 ---
 
 ## RTP
