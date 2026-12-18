@@ -24,6 +24,7 @@ A suite of Swift packages for HTML templating, HTTP client networking, and HTTP 
 - [BonjourService](#bonjourservice) — Bonjour discovery and advertising exposed as `Publisher` streams; browse and resolve on Linux and Android through `MDNS`
 - [UDP](#udp) — protocol-neutral UDP datagram transport (`UDP`), with a SwiftNIO backend (`UDPNIO`)
 - [MDNS](#mdns) — pure Swift mDNS / DNS-SD querier (RFC 6762/6763): DNS codec and query state machine, run over `UDP`
+- [AirPlay](#airplay) — AirPlay 1 and 2 control packets (sync, anchor, resend, timing) — pure
 - [RTP](#rtp) — RTP and RTCP (RFC 3550): codecs, sender state machine, sequence comparison, stream framing (RFC 4571) and a UDP sender
 - [MQTT](#mqtt) — MQTT 3.1.1 and 5: packet model and codec, client (`MQTTClient`), broker (`MQTTBroker`) and bridge (`MQTTBridge`) as pure state machines, and one target per transport (`MQTTNWConnection`, `MQTTNIO`, `MQTTWebSocket`)
 
@@ -47,6 +48,7 @@ Android on an emulator, Windows); ❌ means the product does nothing there.
 | **UDP** | ✅ | ✅ | ✅ | ✅ | Transport abstraction — pure |
 | **UDPNIO** | ✅ | ✅ | ✅ | ❌ | swift-nio UDP: unicast, broadcast, multicast |
 | **MDNS** | ✅ | ✅ | ✅ | ✅ | DNS codec and querier — pure; sockets need a `UDPTransport` (none runs on Windows yet) |
+| **AirPlay** | ✅ | ✅ | ✅ | ✅ | Control-packet codec — pure |
 | **RTP** | ✅ | ✅ | ✅ | ✅ | RTP and RTCP codecs, sender, framing — pure; `RTPSession` sends over a `UDPTransport` (none runs on Windows yet) |
 | **MQTT** | ✅ | ✅ | ✅ | ✅ | Packet model, codec, topic matching — pure |
 | **MQTTClient** | ✅ | ✅ | ✅ | ❌ | Connecting needs a transport below; none runs on Windows yet |
@@ -82,6 +84,7 @@ Add individual products to your targets as needed:
 .product(name: "UDPNIO",          package: "NetworkTools"),
 .product(name: "MDNS",            package: "NetworkTools"),
 .product(name: "RTP",             package: "NetworkTools"),
+.product(name: "AirPlay",         package: "NetworkTools"),
 .product(name: "MQTT",            package: "NetworkTools"),
 .product(name: "MQTTClient",      package: "NetworkTools"),
 .product(name: "MQTTBroker",      package: "NetworkTools"),
@@ -801,6 +804,33 @@ RTPSession.send(media, to: receiver, binding: anyPort, start: start, pacing: RTP
   wrapping both. `RTPSender.skip(frames:)` moves the timestamp alone, for suppressed silence.
 - `RTPFraming.rfc4571`'s length counts the packet; `RTPFraming.inclusiveLength` counts its own two
   octets too, as AirPlay 2's buffered audio does (shairport-sync, `ap2_buffered_audio_processor.c`).
+
+---
+
+## AirPlay
+
+AirPlay's control and timing ports carry Apple's own packets: they look like RTP but are not RTCP.
+`AirPlayControlPacket` decodes and encodes them (`Convert` values), from the layouts shairport-sync
+reads (Apple publishes no specification):
+
+| Packet | Octet | AirPlay | Purpose |
+|---|---|---|---|
+| `AirPlaySync` | `0xD4` | 1 | RTP timestamp playing now ↔ NTP time |
+| `AirPlayAnchor` | `0xD7` | 2 realtime | RTP timestamp playing now ↔ PTP clock time, and the clock's ID |
+| `AirPlayResendRequest` | `0xD5` | 1, 2 | Ask for lost packets again |
+| `AirPlayResendResponse` | `0xD6` | 1, 2 | A resent packet |
+| `AirPlayTiming` | `0xD2` / `0xD3` | 1 | NTP-style clock request and reply |
+
+```swift
+import AirPlay
+
+let sync = AirPlayControlPacket.sync(AirPlaySync(isFirst: true, rtpTimestampLessLatency: playing &- latency, time: .since1970(wallClock), rtpTimestamp: playing))
+AirPlayControlCodec.encoder.run(sync).get()  // [UInt8]; the encoder can't fail
+AirPlayControlCodec.decoder.run(datagram)    // Result<AirPlayControlPacket, AirPlayControlDecodingError>
+```
+
+The AirPlay session itself (RTSP setup, pairing, encryption, sync and resend policy) is still to
+come.
 
 ---
 

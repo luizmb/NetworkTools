@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   running instead of on the calling thread's, which never ran.
 
 ### Added
+- `AirPlay`: AirPlay 1 and 2 control packets as `AirPlayControlPacket` (sync `0xD4`, anchor `0xD7`, resend request
+  `0xD5` and response `0xD6`, timing `0xD2`/`0xD3`), with `AirPlayControlCodec` (`Convert` values) reading the header through `RTPCodec.headerBits`. Layouts from
+  shairport-sync.
+- `Core`: `curry` for 3- to 7-argument functions, for applicative building into memberwise initialisers.
 - `RTP`: RTP data packets (RFC 3550). `RTPCodec`: the `RTPPacket` codec as `Convert` values with `RTPDecodingError` /
   `RTPEncodingError`; `RTPSender`, a `Stateful` sender with wrapping sequence numbers and timestamps and a random start
   from FP's `Gen`; `RTPSerial` wrap-aware comparison; `RTPFraming` length-prefixed stream framing (RFC 4571, and the
