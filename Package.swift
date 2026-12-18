@@ -46,6 +46,7 @@ let package = Package(
         .library(name: "TLV8", targets: ["TLV8"]),
         .library(name: "SDP", targets: ["SDP"]),
         .library(name: "PropertyList", targets: ["PropertyList"]),
+        .library(name: "PTP", targets: ["PTP"]),
         .library(name: "MQTT", targets: ["MQTT"]),
         .library(name: "MQTTClient", targets: ["MQTTClient"]),
         .library(name: "MQTTBroker", targets: ["MQTTBroker"]),
@@ -256,6 +257,17 @@ let package = Package(
                 .product(name: "FPMacros", package: "FP"),
             ]
         ),
+        // IEEE 1588 Precision Time Protocol (v2): message codec, clock comparison, master state machine, UDP session.
+        .target(
+            name: "PTP",
+            dependencies: [
+                "Core",
+                "UDP",
+                .product(name: "FP", package: "FP"),
+                .product(name: "FPMacros", package: "FP"),
+                .product(name: "Hourglass", package: "Hourglass"),
+            ] + rc
+        ),
         .target(
             name: "MQTT",
             dependencies: [
@@ -416,6 +428,16 @@ let package = Package(
                 "RTP",
                 .product(name: "FP", package: "FP"),
             ]
+        ),
+        .testTarget(
+            name: "PTPTests",
+            dependencies: [
+                "Core",
+                "PTP",
+                "UDP",
+                .product(name: "FP", package: "FP"),
+                .product(name: "Hourglass", package: "Hourglass"),
+            ] + rc
         ),
         .testTarget(
             name: "RTPTests",

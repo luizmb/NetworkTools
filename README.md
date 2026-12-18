@@ -967,6 +967,45 @@ try description.get().media.first?.attributes.value(of: "rtpmap")   // "96 Apple
 
 ---
 
+## PTP
+
+IEEE 1588-2019 Precision Time Protocol over UDP (ports 319 and 320), the clock AirPlay 2 uses to
+play in sync across rooms. A pure codec, the time-transmitter and time-receiver state machines as
+`Stateful` steps, and `PTPSession`, which runs them over a `UDPTransport`. Roles use
+IEEE 1588g-2022's names (time transmitter / time receiver).
+
+```swift
+import PTP
+
+// Codec: Convert values, Result with specific errors.
+PTPCodec.decoder.run(datagram)   // Result<PTPMessage, PTPDecodingError>
+PTPCodec.encoder.run(message)    // Result<[UInt8], PTPEncodingError>
+
+// Offset and path delay from the four timestamps of a Sync / Delay_Req exchange.
+PTPMaths.measurement(t1: sent, t2: received, t3: requestSent, t4: requestReceived)  // PTPMeasurement
+
+// The other host's clock, as it's measured: a new PTPClock with every measurement.
+let identity = PTPPortIdentity(clockIdentity: clockID)  // clockID: PTPPortIdentity.clockIdentity(mac:) of the NIC
+PTPSession.clock(PTPTimeReceiverConfiguration(identity: identity))
+    .runReader(PTPWorld(transport: transport, clock: ContinuousClock().eraseToAnyClock()))
+    // Publisher<PTPClock, PTPSessionError>
+
+// Or be the clock others follow (AirPlay's SETPEERS gives the peers).
+PTPSession.timeTransmitter(PTPTimeTransmitterConfiguration(identity: identity), peers: peers)
+    .runReader(world)   // Publisher<Either<PTPDiagnostic, PTPTimeTransmitterState>, PTPSessionError>
+```
+
+- **Two-step only:** the transmitter sends Sync then Follow_Up with the precise send time. The
+  receiver uses end-to-end delay (Delay_Req / Delay_Resp) and picks the best transmitter it hears
+  by the best-master comparison on Announce data.
+- **Timestamps:** arrival times come from the datagram's `receivedAt` when the transport stamps it,
+  otherwise from the world's clock. `UDPPosix` gives kernel timestamps, the most accurate option.
+- **Ports below 1024** need root or, on Linux, `CAP_NET_BIND_SERVICE`. `PTPNetwork` can move them
+  for tests.
+- **Left out:** one-step clocks, peer-to-peer delay, hardware timestamping and management messages.
+
+---
+
 ## MQTT
 
 MQTT 3.1.1 and 5.0 — client, broker and bridge — split by responsibility:
