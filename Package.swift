@@ -195,7 +195,7 @@ let package = Package(
                 "TCP",
                 .product(name: "FP", package: "FP"),
                 .product(name: "FPMacros", package: "FP"),
-            ] + rcFull
+            ]
         ),
         // mDNS / DNS-SD: pure DNS codec and querier state machine, run over any UDPTransport.
         .target(
@@ -441,7 +441,7 @@ let package = Package(
                 "EncryptedStream",
                 "TCP",
                 .product(name: "FP", package: "FP"),
-            ] + rcFull
+            ]
         ),
         .testTarget(
             name: "RTSPTests",

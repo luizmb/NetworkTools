@@ -811,9 +811,12 @@ functions you supply, so this library needs no crypto package.
 ```swift
 import EncryptedStream
 
-let world = EncryptedStreamWorld(cipher: ChaChaPoly(seal: calxSeal, open: calxOpen))
-let secure = connection.encrypted(with: EncryptedStreamKeys(sending: writeKey, receiving: readKey)).runReader(world)
-secure.tcpConnection       // a TCPConnection again, for RTSP
+let world = EncryptedStreamWorld(cipher: ChaChaPoly(seal: mySeal, open: myOpen))   // CryptoKit, swift-crypto…
+let layer = EncryptedFraming.layer(EncryptedStreamKeys(sending: writeKey, receiving: readKey))
+    .runReader(world)
+    .mapError(\.tcpError)
+
+RTSPClient.session(to: endpoint, layer: layer, requests: requests)   // the counters live in the session's scan
 ```
 
 ---

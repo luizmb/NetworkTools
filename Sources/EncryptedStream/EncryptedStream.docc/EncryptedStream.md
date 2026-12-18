@@ -16,19 +16,21 @@ whose state is the counter:
   in each direction.
 
 ``ChaChaPoly`` is the cipher, as a pair of pure functions supplied at the application's boundary
-(CalxCrypto, CryptoKit or swift-crypto), so this library depends on no crypto package.
+(CryptoKit, swift-crypto or another library), so this library depends on no crypto package.
+
+``EncryptedFraming/layer(_:)`` puts both steps together as a `ByteStreamLayer`, whose state
+(``EncryptedStreamState``, both counters) is kept by the protocol running the connection, next to
+its own. Frames are sealed in the order the protocol writes them, and nothing outside that state
+remembers a counter:
 
 ```swift
-let world = EncryptedStreamWorld(cipher: ChaChaPoly(seal: calxSeal, open: calxOpen))
-let secure = connection.encrypted(with: EncryptedStreamKeys(sending: writeKey, receiving: readKey)).runReader(world)
+let world = EncryptedStreamWorld(cipher: ChaChaPoly(seal: mySeal, open: myOpen))
+let layer = EncryptedFraming.layer(EncryptedStreamKeys(sending: writeKey, receiving: readKey))
+    .runReader(world)
+    .mapError(\.tcpError)
 
-secure.send(bytes)                 // sealed into frames
-secure.receive                     // frames opened; a failed tag ends the stream
-secure.tcpConnection               // the same, for protocols written against TCPConnection
+RTSPClient.session(to: endpoint, layer: layer, requests: requests)
 ```
-
-Sends must be made one at a time, waiting for each before the next: frame counters follow the
-order sends are made.
 
 ## Topics
 
@@ -37,7 +39,6 @@ order sends are made.
 - ``EncryptedStreamKeys``
 - ``InboundFrames``
 - ``EncryptedStreamWorld``
-- ``EncryptedConnection``
+- ``EncryptedStreamState``
 - ``EncryptedStreamError``
-- ``EncryptedConnectionError``
 - ``AEADError``

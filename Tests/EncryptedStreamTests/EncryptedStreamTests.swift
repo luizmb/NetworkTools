@@ -2,7 +2,6 @@
 
 import EncryptedStream
 import FP
-import ReactiveConcurrency
 import TCP
 import Testing
 #if canImport(CryptoKit)
@@ -93,49 +92,48 @@ private func hex(_ text: String) -> [UInt8] {
     }
 }
 
-@Suite struct EncryptedConnectionTests {
-    /// Two encrypted connections over a loopback pipe: what one sends, the other receives.
-    @Test func bytesSentOneWayArriveDecrypted() async throws {
-        let (wire, sink) = AsyncStream<[UInt8]>.makeStream()
-        let connection = TCPConnection(
-            receive: DeferredStream { wire }.eraseToPublisher().setFailureType(to: TCPError.self),
-            send: { bytes in
-                Publisher<Void, TCPError> { continuation async throws(TCPError) in
-                    sink.yield(bytes)
-                    continuation.yield(())
-                }
-            },
-            close: { Publisher<Void, Never> { continuation async throws(Never) in sink.finish(); continuation.yield(()) } }
-        )
-        let keys = EncryptedStreamKeys(sending: [1], receiving: [1])
-        let encrypted = connection.encrypted(with: keys).runReader(EncryptedStreamWorld(cipher: transparent))
-        let message = (0 ..< 1_500).map { UInt8(truncatingIfNeeded: $0) }
-        let received = await encrypted.receive
-            .scan([UInt8]()) { $0 + $1 }
-            .first { $0.count >= message.count + 3 }
-            .merge(with: encrypted.send(message)
-                .flatMap { _ in encrypted.send([7, 8, 9]) }
-                .flatMap { _ in Publisher<[UInt8], EncryptedConnectionError>.empty() })
-            .first()
-            .firstResultTask()
-            .run()
-        #expect(try received?.get() == message + [7, 8, 9])
+@Suite struct EncryptedStreamLayerTests {
+    private let world = EncryptedStreamWorld(cipher: transparent)
+
+    /// Runs `writes` through one side's layer and the bytes, cut into `chunk`-sized pieces, through
+    /// the other side's.
+    private func roundTrip(_ writes: [[UInt8]], chunk: Int) -> Result<[UInt8], EncryptedStreamError> {
+        let sender = EncryptedFraming.layer(EncryptedStreamKeys(sending: [1], receiving: [2])).runReader(world)
+        let receiver = EncryptedFraming.layer(EncryptedStreamKeys(sending: [2], receiving: [1])).runReader(world)
+        let wire = writes.reduce((bytes: Result<[UInt8], EncryptedStreamError>.success([]), state: sender.initial)) { fold, write in
+            let (sealed, state) = sender.outbound(write).runStateful(fold.state)
+            return (fold.bytes.flatMap { bytes in sealed.map { bytes + $0 } }, state)
+        }.bytes
+        return wire.flatMap { bytes in
+            stride(from: 0, to: bytes.count, by: chunk)
+                .map { Array(bytes[$0 ..< min($0 + chunk, bytes.count)]) }
+                .reduce((opened: Result<[UInt8], EncryptedStreamError>.success([]), state: receiver.initial)) { fold, piece in
+                    let (opened, state) = receiver.inbound(piece).runStateful(fold.state)
+                    return (fold.opened.flatMap { done in opened.map { done + $0 } }, state)
+                }.opened
+        }
     }
 
-    @Test func aBrokenStreamBecomesConnectionLostForTCPUsers() async {
-        let garbage = TCPConnection(
-            receive: .just([0x05, 0x00] + [UInt8](repeating: 0, count: 21)),
-            send: { _ in .just(()) },
-            close: { .just(()) }
-        )
-        let result = await garbage.encrypted(with: EncryptedStreamKeys(sending: [], receiving: []))
-            .runReader(EncryptedStreamWorld(cipher: transparent))
-            .tcpConnection
-            .receive
-            .collect()
-            .firstResultTask()
-            .run()
-        #expect(result == .failure(.connectionLost("encrypted stream: cipher(EncryptedStream.AEADError.authenticationFailed, frame: 0)")))
+    @Test func writesArriveInOrderAcrossAnyChunking() {
+        let message = (0 ..< 1_500).map { UInt8(truncatingIfNeeded: $0) }
+        for chunk in [1, 7, 1_024, 5_000] {
+            #expect(roundTrip([message, [7, 8, 9]], chunk: chunk) == .success(message + [7, 8, 9]))
+        }
+    }
+
+    @Test func theLayerCountsFramesAcrossWrites() {
+        let layer = EncryptedFraming.layer(EncryptedStreamKeys(sending: [], receiving: [])).runReader(world)
+        let (_, state) = (layer.outbound([1]) *> layer.outbound([UInt8](repeating: 0, count: 1_025))).runStateful(layer.initial)
+        #expect(state.sending == 3)
+        #expect(state.receiving == InboundFrames(counter: 0, buffer: []))
+    }
+
+    @Test func aBrokenStreamFailsAndReadsAsALostConnection() {
+        let layer = EncryptedFraming.layer(EncryptedStreamKeys(sending: [], receiving: [])).runReader(world)
+        let opened = layer.inbound([0x05, 0x00] + [UInt8](repeating: 0, count: 21)).eval(layer.initial)
+        #expect(opened == .failure(.cipher(.authenticationFailed, frame: 0)))
+        #expect(layer.mapError(\.tcpError).inbound([0x05, 0x00] + [UInt8](repeating: 0, count: 21)).eval(layer.initial)
+            == .failure(.connectionLost("encrypted stream: cipher(EncryptedStream.AEADError.authenticationFailed, frame: 0)")))
     }
 }
 
