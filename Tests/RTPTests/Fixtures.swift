@@ -29,3 +29,11 @@ func bytes(_ hex: String) -> [UInt8] {
     let digits = Array(hex.filter(\.isHexDigit))
     return stride(from: 0, to: digits.count - 1, by: 2).compactMap { UInt8(String(digits[$0...$0 + 1]), radix: 16) }
 }
+
+/// Two compound RTCP datagrams (SR + SDES CNAME) from the same ffmpeg muxer, sent to the RTCP port
+/// while streaming 20 ms PCMU packets with `-cname ffmpeg@test`: the first SR (nothing sent yet)
+/// and the next one, 5 s later, after 275 packets of 160 octets.
+let ffmpegRTCP: [[UInt8]] = [
+    bytes("80c8000612345678eecec54d5c6a7ef95e247c95000000000000000081ca000512345678010b66666d7065674074657374000000"),
+    bytes("80c8000612345678eecec5525d70a3d75e2518f5000001130000abe081ca000512345678010b66666d7065674074657374000000"),
+]
