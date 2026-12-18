@@ -37,6 +37,9 @@ let package = Package(
         .library(name: "UDP", targets: ["UDP"]),
         .library(name: "UDPNIO", targets: ["UDPNIO"]),
         .library(name: "UDPPosix", targets: ["UDPPosix"]),
+        .library(name: "TCP", targets: ["TCP"]),
+        .library(name: "TCPNIO", targets: ["TCPNIO"]),
+        .library(name: "RTSP", targets: ["RTSP"]),
         .library(name: "RTP", targets: ["RTP"]),
         .library(name: "AirPlay", targets: ["AirPlay"]),
         .library(name: "TLV8", targets: ["TLV8"]),
@@ -156,6 +159,33 @@ let package = Package(
                 .product(name: "FP", package: "FP"),
                 .product(name: "Hourglass", package: "Hourglass"),
             ] + rc
+        ),
+        // Protocol-neutral TCP: endpoints and a connection value (no socket library).
+        .target(
+            name: "TCP",
+            dependencies: [
+                .product(name: "FP", package: "FP"),
+            ] + rc
+        ),
+        // SwiftNIO TCP transport: same gating as UDPNIO.
+        .target(
+            name: "TCPNIO",
+            dependencies: [
+                "TCP",
+                .product(name: "FP", package: "FP"),
+                .product(name: "NIOCore", package: "swift-nio", condition: .when(platforms: nioPlatforms)),
+                .product(name: "NIOPosix", package: "swift-nio", condition: .when(platforms: nioPlatforms)),
+            ] + rc
+        ),
+        // RTSP (RFC 2326) client: pure message codec and session machine, run over any TCPTransport.
+        .target(
+            name: "RTSP",
+            dependencies: [
+                "Core",
+                "TCP",
+                .product(name: "FP", package: "FP"),
+                .product(name: "FPMacros", package: "FP"),
+            ] + rcFull
         ),
         // mDNS / DNS-SD: pure DNS codec and querier state machine, run over any UDPTransport.
         .target(
@@ -393,6 +423,25 @@ let package = Package(
                 "UDP",
                 "UDPPosix",
                 .product(name: "FP", package: "FP"),
+            ] + rc
+        ),
+        .testTarget(
+            name: "RTSPTests",
+            dependencies: [
+                "Core",
+                "RTSP",
+                "TCP",
+                .product(name: "FP", package: "FP"),
+            ] + rcFull
+        ),
+        .testTarget(
+            name: "TCPNIOTests",
+            dependencies: [
+                "TCP",
+                "TCPNIO",
+                .product(name: "FP", package: "FP"),
+                .product(name: "NIOCore", package: "swift-nio", condition: .when(platforms: nioPlatforms)),
+                .product(name: "NIOPosix", package: "swift-nio", condition: .when(platforms: nioPlatforms)),
             ] + rc
         ),
         .testTarget(

@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import FP
+import ReactiveConcurrency
+import RTSP
+import TCP
+import Testing
+
+private func bytes(_ text: String) -> [UInt8] { Array(text.utf8) }
+
+private func step(_ inputs: [RTSPClientInput],
+                  from state: RTSPClientState = RTSPClientState()) -> (commands: [RTSPClientCommand], state: RTSPClientState) {
+    inputs.reduce((commands: [RTSPClientCommand](), state: state)) { fold, input in
+        let (commands, state) = RTSPClientMachine.step(input).runStateful(fold.state)
+        return (fold.commands + commands, state)
+    }
+}
+
+@Suite struct RTSPClientMachineTests {
+    @Test func numbersRequestsAndAddsPersistentHeaders() {
+        let run = step(
+            [.request(RTSPRequest(method: .options, uri: "*")), .request(RTSPRequest(method: .get, uri: "/info"))],
+            from: RTSPClientState(headers: ["User-Agent": "test"])
+        )
+        #expect(run.commands == [
+            .send(bytes("OPTIONS * RTSP/1.0\r\nUser-Agent: test\r\nCSeq: 1\r\n\r\n")),
+            .send(bytes("GET /info RTSP/1.0\r\nUser-Agent: test\r\nCSeq: 2\r\n\r\n")),
+        ])
+        #expect(run.state.nextCSeq == 3)
+        #expect(run.state.pending.keys.sorted() == [1, 2])
+    }
+
+    @Test func matchesResponsesByCSeqInAnyOrderAndAcrossChunks() {
+        let options = RTSPRequest(method: .options, uri: "*")
+        let info = RTSPRequest(method: .get, uri: "/info")
+        let second = bytes("RTSP/1.0 200 OK\r\nCSeq: 2\r\nContent-Length: 1\r\n\r\nx")
+        let first = bytes("RTSP/1.0 200 OK\r\nCSeq: 1\r\n\r\n")
+        let chunks = [Array(second.prefix(20)), Array(second.dropFirst(20)) + first]
+        let run = step([.request(options), .request(info)] + chunks.map(RTSPClientInput.received))
+        let responses = run.commands.compactMap { command -> (Int?, String)? in
+            if case let .emit(.response(response, request)) = command { (response.cseq, request.uri) } else { nil }
+        }
+        #expect(responses.map(\.0) == [2, 1])
+        #expect(responses.map(\.1) == ["/info", "*"])
+        #expect(run.state.pending.isEmpty)
+        #expect(run.state.buffer.isEmpty)
+    }
+
+    @Test func remembersTheSessionIDWithoutItsTimeout() {
+        let run = step([
+            .request(RTSPRequest(method: .setup, uri: "rtsp://10.0.0.2/stream")),
+            .received(bytes("RTSP/1.0 200 OK\r\nCSeq: 1\r\nSession: 12345678;timeout=60\r\n\r\n")),
+            .request(RTSPRequest(method: .record, uri: "rtsp://10.0.0.2/stream")),
+        ])
+        #expect(run.state.headers["Session"] == "12345678")
+        #expect(run.commands.last == .send(bytes("RECORD rtsp://10.0.0.2/stream RTSP/1.0\r\nSession: 12345678\r\nCSeq: 2\r\n\r\n")))
+    }
+
+    @Test func reportsServerRequestsAndUnmatchedResponses() {
+        let run = step([.received(bytes("ANNOUNCE rtsp://x RTSP/1.0\r\nCSeq: 9\r\n\r\nRTSP/1.0 200 OK\r\nCSeq: 5\r\n\r\n"))])
+        #expect(run.commands == [
+            .emit(.serverRequest(RTSPRequest(method: .announce, uri: "rtsp://x", headers: ["CSeq": "9"]))),
+            .emit(.unmatchedResponse(RTSPResponse(statusCode: 200, reason: "OK", headers: ["CSeq": "5"]))),
+        ])
+    }
+
+    @Test func rejectsARequestItCantEncodeAndGoesOn() {
+        let bad = RTSPRequest(method: "NO GOOD", uri: "*")
+        let run = step([.request(bad), .request(RTSPRequest(method: .options, uri: "*"))])
+        #expect(run.commands == [
+            .emit(.rejected(bad, .invalidStartLine("NO GOOD * RTSP/1.0"))),
+            .send(bytes("OPTIONS * RTSP/1.0\r\nCSeq: 1\r\n\r\n"))
+        ])
+    }
+
+    @Test func finishesOnceRequestsAreDoneAndAnswered() {
+        let waiting = step([.request(RTSPRequest(method: .options, uri: "*")), .requestsFinished])
+        #expect(waiting.commands.last != .finish)
+        let answered = step([.received(bytes("RTSP/1.0 200 OK\r\nCSeq: 1\r\n\r\n"))], from: waiting.state)
+        #expect(answered.commands.last == .finish)
+        #expect(step([.requestsFinished]).commands == [.finish])
+    }
+
+    @Test func failsWhenTheServerClosesWithResponsesOutstanding() {
+        let run = step([.request(RTSPRequest(method: .options, uri: "*")), .closed])
+        #expect(run.commands.last == .fail(.closedWithPending([1])))
+        #expect(step([.closed]).commands == [.finish])
+    }
+
+    @Test func failsOnBytesThatArentRTSP() {
+        #expect(step([.received(bytes("garbage\r\n\r\n"))]).commands == [.fail(.decoding(.malformedStartLine("garbage")))])
+    }
+}
+
+/// A server that answers each request with `200 OK`, echoing its `CSeq` and URI as the body.
+private func echoServer() -> TCPTransport {
+    TCPTransport { _ in
+        .future { () async -> Result<TCPConnection, TCPError> in
+            let (inbound, sink) = AsyncStream<[UInt8]>.makeStream()
+            let buffer = Buffer()
+            return .success(TCPConnection(
+                receive: DeferredStream { inbound }.eraseToPublisher().setFailureType(to: TCPError.self),
+                send: { request in
+                    .future { () async -> Result<Void, TCPError> in
+                        for message in await buffer.append(request) {
+                            let body = Array(message.uri.utf8)
+                            let head = "RTSP/1.0 200 OK\r\nCSeq: \(message.cseq)\r\nContent-Length: \(body.count)\r\n\r\n"
+                            sink.yield(Array(head.utf8) + body)
+                        }
+                        return .success(())
+                    }
+                },
+                close: { Publisher<Void, Never> { continuation async throws(Never) in sink.finish(); continuation.yield(()) } }
+            ))
+        }
+    }
+}
+
+private actor Buffer {
+    var bytes: [UInt8] = []
+
+    func append(_ chunk: [UInt8]) -> [(cseq: String, uri: String)] {
+        bytes += chunk
+        guard let framed = try? RTSPCodec.framing.run(bytes).get() else { return [] }
+        bytes = framed.rest
+        return framed.messages.compactMap { try? RTSPCodec.decoder.run($0).get().request }.map { ($0.headers["CSeq"] ?? "", $0.uri) }
+    }
+}
+
+private let server = TCPEndpoint(host: "10.0.0.2", port: 7_000)
+
+@Suite struct RTSPClientSessionTests {
+    @Test func aSessionSendsEveryRequestAndFinishesWhenAnswered() async {
+        let requests = Publisher<RTSPRequest, Never>.sequence([
+            RTSPRequest(method: .options, uri: "*"),
+            RTSPRequest(method: .get, uri: "/info"),
+        ])
+        let events = await RTSPClient.session(to: server, requests: requests)
+            .runReader(RTSPWorld(transport: echoServer()))
+            .collect()
+            .firstResultTask()
+            .run()
+        let bodies = (try? events?.get())?.compactMap { event -> String? in
+            guard case let .response(response, request) = event else { return nil }
+            return "\(request.uri)=\(String(response.body.map { Character(Unicode.Scalar($0)) }))"
+        }
+        #expect(bodies == ["*=*", "/info=/info"])
+    }
+
+    @Test func aFailedConnectionFailsTheSession() async {
+        let result = await RTSPClient.session(to: server, requests: .empty())
+            .runReader(RTSPWorld(transport: .unavailable))
+            .collect()
+            .firstResultTask()
+            .run()
+        #expect(result == .failure(.connection(.connectionFailed("this runtime does not open TCP connections"))))
+    }
+}

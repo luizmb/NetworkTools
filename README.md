@@ -23,6 +23,7 @@ A suite of Swift packages for HTML templating, HTTP client networking, and HTTP 
 - [WebSocketClient](#websocketclient) — full-duplex WebSocket client exposing a `WebSocketConnection` with `Publisher`-based receive/send; `WebSocketClientNIO` opens one over swift-nio
 - [BonjourService](#bonjourservice) — Bonjour discovery and advertising exposed as `Publisher` streams; browse and resolve on Linux and Android through `MDNS`
 - [UDP](#udp) — protocol-neutral UDP datagram transport (`UDP`), with SwiftNIO (`UDPNIO`) and POSIX (`UDPPosix`, kernel receive timestamps) backends
+- [TCP and RTSP](#tcp-and-rtsp) — protocol-neutral TCP connections (`TCP`, `TCPNIO`) and an RTSP client (`RTSP`)
 - [MDNS](#mdns) — pure Swift mDNS / DNS-SD querier (RFC 6762/6763): DNS codec and query state machine, run over `UDP`
 - [AirPlay](#airplay) — AirPlay 1 and 2 control packets (sync, anchor, resend, timing) — pure
 - [Body codecs](#body-codecs) — binary property lists (`PropertyList`), HomeKit TLV8 (`TLV8`) and SDP session descriptions (`SDP`) — pure
@@ -49,6 +50,9 @@ Android on an emulator, Windows); ❌ means the product does nothing there.
 | **UDP** | ✅ | ✅ | ✅ | ✅ | Transport abstraction — pure |
 | **UDPNIO** | ✅ | ✅ | ✅ | ❌ | swift-nio UDP: unicast, broadcast, multicast |
 | **UDPPosix** | ✅ | ✅ | ✅ | ❌ | POSIX sockets with kernel receive timestamps (`SO_TIMESTAMPNS` / `SO_TIMESTAMP`) |
+| **TCP** | ✅ | ✅ | ✅ | ✅ | Transport abstraction — pure |
+| **TCPNIO** | ✅ | ✅ | ✅ | ❌ | swift-nio TCP client connections |
+| **RTSP** | ✅ | ✅ | ✅ | ✅ | Message codec and client session — pure; connections need a `TCPTransport` (none runs on Windows yet) |
 | **MDNS** | ✅ | ✅ | ✅ | ✅ | DNS codec and querier — pure; sockets need a `UDPTransport` (none runs on Windows yet) |
 | **AirPlay** | ✅ | ✅ | ✅ | ✅ | Control-packet codec — pure |
 | **PropertyList** | ✅ | ✅ | ✅ | ✅ | Typed plist values and a binary plist codec — pure |
@@ -88,6 +92,9 @@ Add individual products to your targets as needed:
 .product(name: "UDP",             package: "NetworkTools"),
 .product(name: "UDPNIO",          package: "NetworkTools"),
 .product(name: "UDPPosix",        package: "NetworkTools"),
+.product(name: "TCP",             package: "NetworkTools"),
+.product(name: "TCPNIO",          package: "NetworkTools"),
+.product(name: "RTSP",            package: "NetworkTools"),
 .product(name: "MDNS",            package: "NetworkTools"),
 .product(name: "RTP",             package: "NetworkTools"),
 .product(name: "AirPlay",         package: "NetworkTools"),
@@ -753,6 +760,35 @@ let transport = UDPTransport.posix.runReader(world)
 ```
 
 Ports below 1024 (PTP's 319 and 320) need root or, on Linux, `CAP_NET_BIND_SERVICE`.
+
+---
+
+## TCP and RTSP
+
+`TCP` describes a client connection as values (`TCPTransport`, `TCPConnection`), as `UDP` does for
+datagrams; `TCPNIO` opens one with SwiftNIO. `RTSP` is an RTSP client written against it: a pure
+codec for requests and responses, and a session that numbers requests (`CSeq`), keeps persistent
+headers (including the `Session` id the server gives) and matches responses to requests.
+
+```swift
+import NIOPosix
+import RTSP
+import TCP
+import TCPNIO
+
+let world = RTSPWorld(transport: TCPTransport.nio.runReader(TCPNIOWorld(group: MultiThreadedEventLoopGroup(numberOfThreads: 1))))
+let requests = Publisher<RTSPRequest, Never>.sequence([
+    RTSPRequest(method: .options, uri: "*"),
+    RTSPRequest(method: .get, uri: "/info"),     // AirPlay's own requests are ordinary ones
+])
+
+RTSPClient.session(to: TCPEndpoint(host: "10.0.1.164", port: 7_000), headers: ["User-Agent": "AirPlay/680.6"], requests: requests)
+    .runReader(world)          // Publisher<RTSPClientEvent, RTSPClientError>
+// .response(response, to: request) for each answer, matched by CSeq
+```
+
+The session finishes once the requests have finished and every response has arrived, and closes
+the connection. The protocol itself is `RTSPClientMachine.step`, a pure `Stateful` step.
 
 ---
 
