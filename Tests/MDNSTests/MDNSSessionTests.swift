@@ -57,7 +57,7 @@ private final class FakeResponder: @unchecked Sendable {
 
 /// `TestClock` never advances on its own: only the tick at subscription fires.
 private func world(_ responder: FakeResponder, clock: AnyClock<Duration> = TestClock().eraseToAnyClock()) -> MDNSWorld {
-    MDNSWorld(transport: responder.transport, clock: clock, tick: .milliseconds(250))
+    MDNSWorld(transport: responder.transport, clock: clock)
 }
 
 @Suite struct MDNSSessionTests {
@@ -71,7 +71,7 @@ private func world(_ responder: FakeResponder, clock: AnyClock<Duration> = TestC
             .run()
         #expect(result == .success([speakerInstance]))
         #expect(responder.sent.first?.remote == MDNS.group)
-        #expect(responder.sent.first.map { DNSMessage.decode($0.payload) } == .success(ptrQuery))
+        #expect(responder.sent.first.map { DNSCodec.decoder.run($0.payload) } == .success(ptrQuery))
     }
 
     @Test func undecodableDatagramIsADiagnosticAndBrowsingGoesOn() async {
@@ -120,7 +120,7 @@ private func world(_ responder: FakeResponder, clock: AnyClock<Duration> = TestC
 
     @Test func bindFailureIsTyped() async {
         let result = await MDNS.browse(serviceType: airplay, configuration: configuration)
-            .runReader(MDNSWorld(transport: .unavailable, clock: TestClock().eraseToAnyClock(), tick: .seconds(1)))
+            .runReader(MDNSWorld(transport: .unavailable, clock: TestClock().eraseToAnyClock()))
             .firstResultTask()
             .run()
         #expect(result == .failure(.transport(.bindFailed("this runtime does not open UDP sockets"))))

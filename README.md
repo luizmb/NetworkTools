@@ -9,7 +9,7 @@
 
 A suite of Swift packages for HTML templating, HTTP client networking, and HTTP server hosting. Built on functional programming principles using [`FP`](https://github.com/luizmb/FP): every public API uses `Reader` for dependency injection, `Result` for error handling, [ReactiveConcurrency](https://github.com/luizmb/ReactiveConcurrency)'s `Publisher` (a cold, lazy, composable async stream) for async work, and `FunctionWrapper` for composable function types. No Combine, no force-unwraps, no `fatalError`, no silent failures.
 
-**Platforms:** macOS 13+, iOS 16+, tvOS 16+, watchOS 9+
+**Platforms:** macOS 14+, iOS 17+, tvOS 17+, watchOS 10+
 
 ---
 
@@ -579,13 +579,26 @@ let mock = WebSocketConnection(
 
 Bonjour service **discovery**, **advertising**, and **resolution** — all exposed as ReactiveConcurrency `Publisher` streams. Events carry platform-agnostic value types (`BonjourServiceInfo`, `BonjourConnection`, `ResolvedServiceInfo`), not Apple-specific `NWEndpoint`s.
 
+Browsing and resolving return `Reader<BonjourWorld, Publisher<…>>`: the effects come in at the application's
+boundary, with the same function names and shapes on every platform. On Linux and Android `BonjourWorld` is the
+mDNS session's UDP socket and clock (see below). On Apple platforms it makes the `NWBrowser` and `NetService` and
+says where they run: the browser's `DispatchQueue`, and a run loop that is running for `NetService`, which reports
+only on one. Build it once, at the application's boundary:
+
+```swift
+// An app: its main queue and main run loop are running.
+let bonjour = BonjourWorld.network(.tcp, queue: .main, runLoop: .main)
+// A command-line tool: its async main doesn't run the main run loop, so resolves get their own thread.
+let bonjour = BonjourWorld.network(.tcp, queue: .main, runLoop: .thread())
+```
+
 ### Browse
 
 ```swift
 import ReactiveConcurrency
 import BonjourService
 
-for await result in bonjourBrowserStream(serviceType: "_myapp._tcp.").values {
+for await result in bonjourBrowserStream(serviceType: "_myapp._tcp.").runReader(bonjour).values {
     switch result {
     case .success(.found(let info)):           print("found:", info.name, info.txt ?? [:])
     case .success(.removed(let info)):         print("gone:", info.name)
@@ -615,7 +628,7 @@ With TXT record metadata, pass a `txtRecord: NWTXTRecord` (e.g. `txt["version"] 
 
 ```swift
 // BonjourServiceInfo (from browse) -> ResolvedServiceInfo (IPs, port, TXT)
-if case let .success(r)? = await bonjourResolve(info).firstResultTask().run() {
+if case let .success(r)? = await bonjourResolve(info).runReader(bonjour).firstResultTask().run() {
     print("host:", r.host ?? "?", "ips:", r.ips, "port:", r.port ?? 0)
 }
 ```
@@ -635,8 +648,9 @@ _ = await conn.send(Data("hello".utf8)).firstResultTask().run()
 
 `Network` and `NetService` don't exist off Apple platforms, so there `bonjourBrowserStream` and
 `bonjourResolve` run the pure Swift [`MDNS`](#mdns) querier over a SwiftNIO UDP socket. They emit
-the same `BonjourBrowseEvent` and `ResolvedServiceInfo` values, and take a `params:` argument that
-carries the socket's event loop group and the clock (the application owns both):
+the same `BonjourBrowseEvent` and `ResolvedServiceInfo` values. There `BonjourWorld` is the UDP socket
+and the clock (`MDNSWorld`); the query timing is a plain `configuration:` argument with an RFC 6762
+default:
 
 ```swift
 import BonjourService
@@ -644,11 +658,11 @@ import NIOPosix
 import UDPNIO
 
 let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
-let params = BonjourParameters.nio(UDPNIOWorld(group: group), clock: ContinuousClock())
+let world = BonjourWorld.nio(UDPNIOWorld(group: group), clock: ContinuousClock())
 
-for await result in bonjourBrowserStream(serviceType: "_airplay._tcp.", params: params).values {
+for await result in bonjourBrowserStream(serviceType: "_airplay._tcp.").runReader(world).values {
     if case let .success(.found(info)) = result {
-        let resolved = await bonjourResolve(info, timeout: 5, params: params).firstResultTask().run()
+        let resolved = await bonjourResolve(info, timeout: 5).runReader(world).firstResultTask().run()
         print(info.name, resolved as Any)
     }
 }
@@ -713,7 +727,8 @@ platforms or tests with no sockets.
 A pure Swift mDNS / DNS-SD querier (RFC 6762, RFC 6763), the Linux and Android backend of
 `BonjourService`, also usable on its own.
 
-- **Codec:** `DNSMessage.decoder` and `DNSMessage.encoder` are `Convert` values over bytes. The
+- **Codec:** `DNSCodec.decoder` and `DNSCodec.encoder` are `Convert` values over bytes, kept apart
+  from the `DNSMessage` model, which is plain data. The
   decoder follows name compression, rejects pointers that don't point backwards, and keeps record
   types it doesn't know as raw bytes.
 - **Querier:** `MDNSQuerier.step` is a pure `(MDNSQuerierInput) -> Stateful<MDNSQuerierState, [DNSMessage]>`.
@@ -726,7 +741,7 @@ A pure Swift mDNS / DNS-SD querier (RFC 6762, RFC 6763), the Linux and Android b
 import Hourglass
 import MDNS
 
-let world = MDNSWorld(transport: transport, clock: ContinuousClock().eraseToAnyClock(), tick: .milliseconds(250))
+let world = MDNSWorld(transport: transport, clock: ContinuousClock().eraseToAnyClock())
 
 MDNS.browse(serviceType: DNSName("_airplay._tcp.local."), configuration: .standard)
     .runReader(world)   // Publisher<Either<MDNSDiagnostic, [MDNSServiceInstance]>, MDNSError>

@@ -10,7 +10,7 @@ let speaker = airplay.prepending("Speaker")
 let speakerHost = DNSName("Speaker.local")
 
 @Suite struct DNSDecodingTests {
-    let message = DNSMessage.decode(homePodResponse)
+    let message = DNSCodec.decoder.run(homePodResponse)
 
     @Test func headerAndSections() {
         let decoded = try? message.get()
@@ -51,33 +51,33 @@ let speakerHost = DNSName("Speaker.local")
 
     @Test func reencodedMessageDecodesToTheSameValue() {
         let roundTrip = message.mapError(CodecFailure.decoding).flatMap { decoded in
-            decoded.encode()
+            DNSCodec.encoder.run(decoded)
                 .mapError(CodecFailure.encoding)
-                .flatMap { DNSMessage.decode($0).mapError(CodecFailure.decoding) }
+                .flatMap { DNSCodec.decoder.run($0).mapError(CodecFailure.decoding) }
                 .map { $0 == decoded }
         }
         #expect((try? roundTrip.get()) == true)
     }
 
     @Test func truncatedMessageFails() {
-        #expect((try? DNSMessage.decode(Array(homePodResponse.prefix(40))).get()) == nil)
+        #expect((try? DNSCodec.decoder.run(Array(homePodResponse.prefix(40))).get()) == nil)
     }
 
     @Test func pointerLoopIsRejected() {
         // Header with one question whose name is a pointer to itself (offset 12).
         let looping = bytes("0000 0000 0001 0000 0000 0000 c00c 000c 0001")
-        #expect(DNSMessage.decode(looping) == .failure(.invalidPointer(offset: 12)))
+        #expect(DNSCodec.decoder.run(looping) == .failure(.invalidPointer(offset: 12)))
     }
 
     @Test func forwardPointerIsRejected() {
         let forward = bytes("0000 0000 0001 0000 0000 0000 c010 000c 0001 00")
-        #expect(DNSMessage.decode(forward) == .failure(.invalidPointer(offset: 12)))
+        #expect(DNSCodec.decoder.run(forward) == .failure(.invalidPointer(offset: 12)))
     }
 
     @Test func malformedKnownTypeFallsBackToRawData() {
         // One answer: root name, type A, class IN, TTL 1, RDLENGTH 3 (an A record needs 4).
         let odd = bytes("0000 8400 0000 0001 0000 0000 00 0001 0001 00000001 0003 0a0b0c")
-        let record = (try? DNSMessage.decode(odd).get())?.answers.first
+        let record = (try? DNSCodec.decoder.run(odd).get())?.answers.first
         #expect(record?.data == .other([0x0A, 0x0B, 0x0C]))
     }
 }
@@ -90,7 +90,8 @@ enum CodecFailure: Error, Equatable {
 @Suite struct DNSEncodingTests {
     @Test func ptrQueryWireFormat() {
         let query = DNSMessage.query([DNSQuestion(name: airplay, type: .ptr)])
-        #expect(query.encode() == .success(bytes("0000 0000 0001 0000 0000 0000 085f616972706c6179 045f746370 056c6f63616c 00 000c 0001")))
+        let wire = bytes("0000 0000 0001 0000 0000 0000 085f616972706c6179 045f746370 056c6f63616c 00 000c 0001")
+        #expect(DNSCodec.encoder.run(query) == .success(wire))
     }
 
     @Test func unicastResponseAndCacheFlushBits() {
@@ -100,13 +101,14 @@ enum CodecFailure: Error, Equatable {
             answers: [DNSResourceRecord(name: DNSName("a"), type: .a, cacheFlush: true, ttl: 120, data: .a([10, 0, 0, 1]))]
         )
         let wire = bytes("0000 8400 0001 0001 0000 0000 016100 0001 8001 016100 0001 8001 00000078 0004 0a000001")
-        #expect(message.encode() == .success(wire))
-        #expect(message.encode().flatMap { DNSMessage.decode($0).mapError { _ in .invalidLabel("") } } == .success(message))
+        #expect(DNSCodec.encoder.run(message) == .success(wire))
+        #expect(DNSCodec.encoder.run(message).flatMap { DNSCodec.decoder.run($0).mapError { _ in .invalidLabel("") } } == .success(message))
     }
 
     @Test func labelLongerThan63BytesFails() {
         let long = String(repeating: "x", count: 64)
-        #expect(DNSMessage.query([DNSQuestion(name: DNSName(labels: [long]), type: .a)]).encode() == .failure(.invalidLabel(long)))
+        let query = DNSMessage.query([DNSQuestion(name: DNSName(labels: [long]), type: .a)])
+        #expect(DNSCodec.encoder.run(query) == .failure(.invalidLabel(long)))
     }
 
     @Test func namesCompareCaseInsensitively() {

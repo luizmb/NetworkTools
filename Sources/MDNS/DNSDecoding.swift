@@ -3,8 +3,10 @@
 import Core
 import Foundation
 import FP
+import FPMacros
 
 /// Why bytes could not be decoded into a ``DNSMessage``.
+@Prisms([.prisms])
 public enum DNSDecodingError: Error, Sendable, Hashable {
     /// A byte-level failure (truncated field, …).
     case binary(BinaryParseError)
@@ -18,52 +20,26 @@ public enum DNSDecodingError: Error, Sendable, Hashable {
     case nameTooLong(offset: Int)
 }
 
-public extension DNSDecodingError {
-    /// Lifts byte-level parse failures into ``DNSDecodingError``.
-    static let binaryPrism: Prism<DNSDecodingError, BinaryParseError> = CoreFP.prism(
-        preview: { (error: DNSDecodingError) in
-            guard case let .binary(inner) = error else { return nil }
-            return inner
-        },
-        review: DNSDecodingError.binary
-    )
-}
-
 /// A parser of DNS wire data.
 public typealias DNSParser<A> = ByteParser<A, DNSDecodingError>
-
-public extension DNSMessage {
-    /// Decodes a DNS message. Bytes after the last record are ignored; record data of a known type
-    /// that does not parse is kept as ``DNSRecordData/other(_:)`` rather than failing the message.
-    /// - Parameter bytes: A whole UDP payload.
-    /// - Returns: The message, or why it could not be decoded.
-    static func decode(_ bytes: [UInt8]) -> Result<DNSMessage, DNSDecodingError> {
-        decoder.run(bytes)
-    }
-
-    /// The decoder as a composable `Convert` (e.g. `DNSMessage.decoder.contramap(\.payload)`).
-    static let decoder = Convert<[UInt8], DNSMessage, DNSDecodingError> { bytes in
-        DNSWire.message(bytes).parse(bytes[...]).map(\.value)
-    }
-}
 
 /// The DNS wire-format parsers. Names may be compressed, so every parser that can meet a name
 /// takes the whole message it reads from.
 public enum DNSWire {
-    static let errors = DNSDecodingError.binaryPrism
+    static let errors = DNSDecodingError.prism.binary
     static let uint8: DNSParser<UInt8> = BinaryParser<UInt8>.byte.embed(errors)
     static let uint16: DNSParser<UInt16> = BinaryParser<UInt16>.integer(.big).embed(errors)
     static let uint32: DNSParser<UInt32> = BinaryParser<UInt32>.integer(.big).embed(errors)
     static func bytes(_ count: Int) -> DNSParser<[UInt8]> { BinaryParser<[UInt8]>.bytes(count: count).embed(errors) }
 
-    /// A record type through its wire code (``DNSRecordType/iso``).
-    static let recordType: DNSParser<DNSRecordType> = uint16.map(DNSRecordType.iso.reverseGet)
-    /// A class word through ``DNSClassField/iso``.
-    static let classField: DNSParser<DNSClassField> = uint16.map(DNSClassField.iso.get)
+    /// A record type through its wire code (``DNSCodec/recordType``).
+    static let recordType: DNSParser<DNSRecordType> = uint16.map(DNSCodec.recordType.reverseGet)
+    /// A class word through ``DNSCodec/classField``.
+    static let classField: DNSParser<DNSClassField> = uint16.map(DNSCodec.classField.get)
 
     /// The fixed 12-byte header, applicatively: six independent 16-bit words.
     static let header: DNSParser<DNSHeader> =
-        DNSParser.pure(DNSHeader.curried) <*> uint16 <*> uint16 <*> uint16 <*> uint16 <*> uint16 <*> uint16
+        DNSParser.pure(curry(DNSHeader.init)) <*> uint16 <*> uint16 <*> uint16 <*> uint16 <*> uint16 <*> uint16
 
     /// A whole message: the header, then the four sections whose sizes it gives.
     /// - Parameter message: The message's bytes (for name decompression).
@@ -71,7 +47,7 @@ public enum DNSWire {
     public static func message(_ message: [UInt8]) -> DNSParser<DNSMessage> {
         let records = { @Sendable (count: UInt16) in ByteParsers.count(Int(count), record(in: message)) }
         return header >>- { header in
-            DNSParser.pure(header.message)
+            DNSParser.pure(curry(DNSMessage.init)(header.id)(header.flags))
                 <*> ByteParsers.count(Int(header.questionCount), question(in: message))
                 <*> records(header.answerCount)
                 <*> records(header.authorityCount)
@@ -83,7 +59,7 @@ public enum DNSWire {
     /// - Parameter message: The message's bytes.
     /// - Returns: The question parser.
     public static func question(in message: [UInt8]) -> DNSParser<DNSQuestion> {
-        DNSParser.pure(DNSQuestion.curried) <*> name(in: message) <*> recordType <*> classField
+        DNSParser.pure(curry(question)) <*> name(in: message) <*> recordType <*> classField
     }
 
     /// A resource record: the fixed fields applicatively, then the RDATA region, whose parser
@@ -91,7 +67,7 @@ public enum DNSWire {
     /// - Parameter message: The message's bytes.
     /// - Returns: The record parser.
     public static func record(in message: [UInt8]) -> DNSParser<DNSResourceRecord> {
-        let fixed = DNSParser.pure(RecordHeader.curried) <*> name(in: message) <*> recordType <*> classField <*> uint32
+        let fixed = DNSParser.pure(curry(RecordHeader.init)) <*> name(in: message) <*> recordType <*> classField <*> uint32
         return fixed >>- { header in
             uint16 >>- { length in
                 ByteParsers.isolate(Int(length), recordData(header.type, in: message), errors: errors).map(header.record)
@@ -118,13 +94,12 @@ public enum DNSWire {
     }
 
     static func serviceLocation(in message: [UInt8]) -> DNSParser<DNSServiceLocation> {
-        uint16 >>- { priority in
-            uint16 >>- { weight in
-                uint16 >>- { port in
-                    name(in: message).map { DNSServiceLocation(priority: priority, weight: weight, port: port, target: $0) }
-                }
-            }
-        }
+        DNSParser.pure(curry(DNSServiceLocation.init)) <*> uint16 <*> uint16 <*> uint16 <*> name(in: message)
+    }
+
+    /// A question from its name, type and class word.
+    static func question(name: DNSName, type: DNSRecordType, field: DNSClassField) -> DNSQuestion {
+        DNSQuestion(name: name, type: type, unicastResponse: field.flag, recordClass: field.recordClass)
     }
 
     /// A possibly compressed name at the current position.
@@ -185,53 +160,6 @@ struct DNSHeader: Sendable {
     let answerCount: UInt16
     let authorityCount: UInt16
     let additionalCount: UInt16
-
-    typealias Word = UInt16
-    typealias Curried = @Sendable (Word) -> @Sendable (Word) -> @Sendable (Word) -> @Sendable (Word) -> @Sendable (Word) -> @Sendable (Word)
-        -> DNSHeader
-
-    static let curried: Curried = { id in
-        { flags in
-            { questions in
-                { answers in
-                    { authorities in
-                        { additionals in
-                            DNSHeader(
-                                id: id,
-                                flags: flags,
-                                questionCount: questions,
-                                answerCount: answers,
-                                authorityCount: authorities,
-                                additionalCount: additionals
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    typealias Records = [DNSResourceRecord]
-
-    /// Builds the message from its four sections.
-    var message: @Sendable ([DNSQuestion]) -> @Sendable (Records) -> @Sendable (Records) -> @Sendable (Records) -> DNSMessage {
-        { questions in
-            { answers in
-                { authorities in
-                    { additionals in
-                        DNSMessage(
-                            id: id,
-                            flags: flags,
-                            questions: questions,
-                            answers: answers,
-                            authorities: authorities,
-                            additionals: additionals
-                        )
-                    }
-                }
-            }
-        }
-    }
 }
 
 /// A record's fixed fields, before its RDATA.
@@ -241,25 +169,8 @@ struct RecordHeader: Sendable {
     let field: DNSClassField
     let ttl: UInt32
 
-    static let curried: @Sendable (DNSName) -> @Sendable (DNSRecordType) -> @Sendable (DNSClassField) -> @Sendable (UInt32)
-        -> RecordHeader = { name in
-            { type in
-                { field in
-                    { ttl in RecordHeader(name: name, type: type, field: field, ttl: ttl) }
-                }
-            }
-        }
-
     /// Completes the record with its data.
     func record(_ data: DNSRecordData) -> DNSResourceRecord {
         DNSResourceRecord(name: name, type: type, cacheFlush: field.flag, recordClass: field.recordClass, ttl: ttl, data: data)
-    }
-}
-
-extension DNSQuestion {
-    static let curried: @Sendable (DNSName) -> @Sendable (DNSRecordType) -> @Sendable (DNSClassField) -> DNSQuestion = { name in
-        { type in
-            { field in DNSQuestion(name: name, type: type, unicastResponse: field.flag, recordClass: field.recordClass) }
-        }
     }
 }

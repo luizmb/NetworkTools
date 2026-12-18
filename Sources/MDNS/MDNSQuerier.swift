@@ -3,6 +3,7 @@
 // nil TXT (no record) is semantically distinct from [:] (empty record).
 // swiftlint:disable discouraged_optional_collection
 import FP
+import FPMacros
 
 /// What an mDNS querier looks for.
 public enum MDNSQuery: Sendable, Hashable {
@@ -52,17 +53,21 @@ public struct MDNSQuerierConfiguration: Sendable, Hashable {
     public let initialInterval: Duration
     /// The longest delay between queries (RFC 6762 §5.2 asks for one hour).
     public let maximumInterval: Duration
+    /// How often a running session checks its timers.
+    public let tick: Duration
 
-    public init(initialInterval: Duration, maximumInterval: Duration) {
+    public init(initialInterval: Duration, maximumInterval: Duration, tick: Duration = .milliseconds(250)) {
         self.initialInterval = initialInterval
         self.maximumInterval = maximumInterval
+        self.tick = tick
     }
 
-    /// 1 s, doubling up to one hour, as RFC 6762 §5.2 describes.
+    /// 1 s, doubling up to one hour, as RFC 6762 §5.2 describes; timers checked every 250 ms.
     public static let standard = MDNSQuerierConfiguration(initialInterval: .seconds(1), maximumInterval: .seconds(3_600))
 }
 
 /// A cached record and when it arrived.
+@Lenses(.lensesOnly)
 public struct MDNSCacheEntry: Sendable, Hashable {
     public let record: DNSResourceRecord
     public let receivedAt: Duration
@@ -77,6 +82,7 @@ public struct MDNSCacheEntry: Sendable, Hashable {
 }
 
 /// The whole state of a querier. Time is a `Duration` on the session clock.
+@Lenses(.lensesOnly)
 public struct MDNSQuerierState: Sendable, Hashable {
     public let query: MDNSQuery
     /// When the session started; resolve timeouts count from here.
@@ -102,6 +108,7 @@ public enum MDNSQuerierInput: Sendable, Hashable {
 }
 
 /// The outcome of resolving one instance.
+@Prisms([.prisms])
 public enum MDNSResolution: Sendable, Hashable {
     /// Still waiting for the SRV, TXT or address records.
     case pending
@@ -212,49 +219,6 @@ public enum MDNSQuerier {
 }
 
 // MARK: - Optics
-
-extension MDNSQuerierState {
-    /// The `@Lenses` shape: key-path lenses for the `var` properties.
-    struct Lenses: Sendable {
-        let cache: CoreFP.Lens<MDNSQuerierState, [MDNSCacheEntry]> = CoreFP.lens(\.cache)
-        let now: CoreFP.Lens<MDNSQuerierState, Duration> = CoreFP.lens(\.now)
-        let nextQueryAt: CoreFP.Lens<MDNSQuerierState, Duration> = CoreFP.lens(\.nextQueryAt)
-        let interval: CoreFP.Lens<MDNSQuerierState, Duration> = CoreFP.lens(\.interval)
-        let scheduledQuestions: CoreFP.Lens<MDNSQuerierState, [DNSQuestion]> = CoreFP.lens(\.scheduledQuestions)
-    }
-
-    static var lens: Lenses { Lenses() }
-}
-
-public extension MDNSCacheEntry {
-    /// The `@Lenses` shape: reconstruction lenses for the `let` properties.
-    struct Lenses: Sendable {
-        public let record: CoreFP.Lens<MDNSCacheEntry, DNSResourceRecord> = CoreFP.lens(\.record) { entry, record in
-            MDNSCacheEntry(record: record, receivedAt: entry.receivedAt)
-        }
-
-        public let receivedAt: CoreFP.Lens<MDNSCacheEntry, Duration> = CoreFP.lens(\.receivedAt) { entry, receivedAt in
-            MDNSCacheEntry(record: entry.record, receivedAt: receivedAt)
-        }
-    }
-
-    static var lens: Lenses { Lenses() }
-}
-
-public extension MDNSResolution {
-    /// The `@Prisms([.prisms])` shape.
-    struct Prisms: Sendable {
-        public let resolved: CoreFP.Prism<MDNSResolution, MDNSServiceInstance> = CoreFP.prism(
-            preview: { (resolution: MDNSResolution) in
-                guard case let .resolved(instance) = resolution else { return nil }
-                return instance
-            },
-            review: MDNSResolution.resolved
-        )
-    }
-
-    static var prism: Prisms { Prisms() }
-}
 
 /// Affine traversals from a cache entry into its record data, one per record type.
 enum Focus {

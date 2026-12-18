@@ -7,19 +7,17 @@ import ReactiveConcurrencyTransformers
 import UDP
 
 /// The effects an mDNS session needs, supplied at the application's boundary through `Reader`.
+/// Only effects live here; timing and other plain values are arguments (``MDNSQuerierConfiguration``).
 public struct MDNSWorld: Sendable {
     /// Opens the multicast socket.
     public let transport: UDPTransport
     /// Times the session: input timestamps, ticks, query backoff, TTL expiry and resolve timeouts.
     /// Hourglass's `TestClock` / `ImmediateClock` make sessions deterministic in tests.
     public let clock: AnyClock<Duration>
-    /// How often timers are checked.
-    public let tick: Duration
 
-    public init(transport: UDPTransport, clock: AnyClock<Duration>, tick: Duration) {
+    public init(transport: UDPTransport, clock: AnyClock<Duration>) {
         self.transport = transport
         self.clock = clock
-        self.tick = tick
     }
 }
 
@@ -136,7 +134,7 @@ public enum MDNS {
         world: MDNSWorld
     ) -> Publisher<Either<MDNSDiagnostic, MDNSQuerierState>, MDNSError> {
         let step = MDNSQuerier.step(configuration)
-        return Publisher.merge([ticks(world), inputs(from: socket, clock: world.clock)])
+        return Publisher.merge([ticks(every: configuration.tick, world), inputs(from: socket, clock: world.clock)])
             .scan(Transition(state: initial, output: .right([]))) { previous, input in
                 switch input {
                 case let .left(diagnostic): Transition(state: previous.state, output: .left(diagnostic))
@@ -160,10 +158,13 @@ public enum MDNS {
         Publisher { continuation in continuation.yield(clock.now.offset) }
     }
 
-    /// A tick now, then one every `world.tick`.
-    private static func ticks(_ world: MDNSWorld) -> Publisher<Either<MDNSDiagnostic, MDNSQuerierInput>, MDNSError> {
+    /// A tick now, then one every `tick`.
+    private static func ticks(
+        every tick: Duration,
+        _ world: MDNSWorld
+    ) -> Publisher<Either<MDNSDiagnostic, MDNSQuerierInput>, MDNSError> {
         now(world.clock)
-            .append(Publisher<AnyClock<Duration>.Instant, Never>.timer(every: world.tick, clock: world.clock).map { $0.offset })
+            .append(Publisher<AnyClock<Duration>.Instant, Never>.timer(every: tick, clock: world.clock).map { $0.offset })
             .map { .right(.tick(at: $0)) }
             .setFailureType(to: MDNSError.self)
     }
@@ -176,7 +177,7 @@ public enum MDNS {
         socket.receive
             .mapError(MDNSError.transport)
             .flatMap(maxPublishers: 1) { datagram in
-                switch DNSMessage.decoder.run(datagram.payload) {
+                switch DNSCodec.decoder.run(datagram.payload) {
                 case let .success(message):
                     now(clock).map { .right(.received(message, at: $0)) }.setFailureType(to: MDNSError.self)
                 case let .failure(error):
@@ -188,7 +189,7 @@ public enum MDNS {
     /// Sends every message, collecting what failed as diagnostics.
     private static func multicast(_ messages: [DNSMessage], on socket: UDPSocket) -> Publisher<[MDNSDiagnostic], MDNSError> {
         Publisher<MDNSDiagnostic?, Never>.merge(messages.map { message in
-            switch DNSMessage.encoder.run(message) {
+            switch DNSCodec.encoder.run(message) {
             case let .success(payload):
                 socket.send(Datagram(remote: group, payload: payload))
                     .map { MDNSDiagnostic?.none }

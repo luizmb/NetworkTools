@@ -19,10 +19,10 @@ let nioPlatforms: [Platform] = [.macOS, .iOS, .tvOS, .watchOS, .visionOS, .linux
 let package = Package(
     name: "NetworkTools",
     platforms: [
-        .macOS(.v13),
-        .iOS(.v16),
-        .tvOS(.v16),
-        .watchOS(.v9),
+        .macOS(.v14),
+        .iOS(.v17),
+        .tvOS(.v17),
+        .watchOS(.v10),
     ],
     products: [
         .library(name: "Core", targets: ["Core"]),
@@ -145,6 +145,7 @@ let package = Package(
                 "Core",
                 "UDP",
                 .product(name: "FP", package: "FP"),
+                .product(name: "FPMacros", package: "FP"),
                 .product(name: "Hourglass", package: "Hourglass"),
             ] + rcFull
         ),

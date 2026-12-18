@@ -6,33 +6,36 @@ import FP
 @preconcurrency import Network
 import ReactiveConcurrency
 
-/// A ReactiveConcurrency `Publisher` wrapping `NWBrowser` for Bonjour service discovery.
+/// Browses for Bonjour services with `NWBrowser` (Apple platforms).
 ///
-/// A fresh browser is started on each subscription; browsing stops when the subscription
-/// terminates. Emissions are `BonjourBrowseEvent`; a failure completes the stream.
-///
-/// Events carry ``BonjourServiceInfo`` values (name, type, domain, TXT record) rather
+/// A fresh browser, made by ``BonjourWorld/browser``, is started on each subscription; browsing
+/// stops when the subscription terminates. Emissions are `BonjourBrowseEvent`; a failure completes
+/// the stream. Events carry ``BonjourServiceInfo`` values (name, type, domain, TXT record) rather
 /// than Apple-specific `NWEndpoint` types, so results can be processed on any platform.
+///
+/// ```swift
+/// bonjourBrowserStream(serviceType: "_airplay._tcp.").runReader(bonjour)
+/// ```
+/// - Parameters:
+///   - serviceType: E.g. `"_airplay._tcp."`.
+///   - domain: The domain; `nil` for the default domains.
+/// - Returns: The browse events, once run with a ``BonjourWorld``.
 public func bonjourBrowserStream(
     serviceType: String,
-    domain: String? = nil,
-    params: NWParameters = .tcp
-) -> Publisher<BonjourBrowseEvent, Error> {
-    bonjourBrowserStream(browser: NWBrowser(
-        for: .bonjourWithTXTRecord(type: serviceType, domain: domain),
-        using: params
-    ))
+    domain: String? = nil
+) -> Reader<BonjourWorld, Publisher<BonjourBrowseEvent, Error>> {
+    Reader { world in
+        browse(on: world.browserQueue) { world.browser(serviceType, domain) }
+    }
 }
 
-/// Variant for when an `NWBrowser` has already been configured externally.
-///
-/// All state and results-changed handlers on the provided browser will be
-/// overwritten when the stream starts.
-public func bonjourBrowserStream(
-    browser: NWBrowser
+/// Runs a browser made on subscription, on `queue`. All its state and results-changed handlers are replaced.
+private func browse(
+    on queue: DispatchQueue,
+    _ makeBrowser: @escaping @Sendable () -> NWBrowser
 ) -> Publisher<BonjourBrowseEvent, Error> {
     Publisher { continuation in
-        let delegate = NWBrowserStreamDelegate(browser: browser, continuation: continuation)
+        let delegate = NWBrowserStreamDelegate(browser: makeBrowser(), queue: queue, continuation: continuation)
         delegate.start()
         await continuation.suspendUntilCancelled()
         delegate.stop()
@@ -43,13 +46,16 @@ public func bonjourBrowserStream(
 
 private final class NWBrowserStreamDelegate: @unchecked Sendable {
     private let browser: NWBrowser
+    private let queue: DispatchQueue
     private let continuation: Publisher<BonjourBrowseEvent, Error>.Continuation
 
     init(
         browser: NWBrowser,
+        queue: DispatchQueue,
         continuation: Publisher<BonjourBrowseEvent, Error>.Continuation
     ) {
         self.browser = browser
+        self.queue = queue
         self.continuation = continuation
 
         browser.stateUpdateHandler = { [weak self] state in
@@ -68,7 +74,7 @@ private final class NWBrowserStreamDelegate: @unchecked Sendable {
         }
     }
 
-    func start() { browser.start(queue: .main) }
+    func start() { browser.start(queue: queue) }
     func stop() { browser.cancel() }
 
     private func handle(change: NWBrowser.Result.Change) {

@@ -49,6 +49,18 @@ let point: Enc<Point> =
         <> Enc<UInt16>.integer(.big).contramap(\.y)
 ```
 
+## Building records applicatively
+
+Fixed-layout records parse best applicatively, straight into a memberwise initialiser. FP's `curry`
+covers two arguments; Core adds 3- to 7-argument overloads for this:
+
+```swift
+let point: BinaryParser<Point3D> = BinaryParser.pure(curry(Point3D.init))
+    <*> BinaryParser<UInt16>.integer(.big)
+    <*> BinaryParser<UInt16>.integer(.big)
+    <*> BinaryParser<UInt16>.integer(.big)
+```
+
 ## Topics
 
 ### Parsing

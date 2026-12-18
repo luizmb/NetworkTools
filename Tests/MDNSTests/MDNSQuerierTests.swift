@@ -4,7 +4,7 @@ import MDNS
 import Testing
 
 let configuration = MDNSQuerierConfiguration(initialInterval: .seconds(1), maximumInterval: .seconds(4))
-let homePod = (try? DNSMessage.decode(homePodResponse).get()) ?? DNSMessage(flags: 0)
+let homePod = (try? DNSCodec.decoder.run(homePodResponse).get()) ?? DNSMessage(flags: 0)
 
 let speakerInstance = MDNSServiceInstance(
     name: speaker,

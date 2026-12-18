@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import FPMacros
+
 /// A domain name as a list of labels, e.g. `["Kitchen", "_airplay", "_tcp", "local"]`.
 ///
 /// Labels are kept as written (DNS-SD instance labels may contain spaces, dots and any UTF-8),
@@ -103,6 +105,7 @@ public struct DNSServiceLocation: Sendable, Hashable {
 }
 
 /// The decoded data of a resource record.
+@Prisms([.prisms])
 public enum DNSRecordData: Sendable, Hashable {
     /// An IPv4 address: 4 bytes.
     case a([UInt8])
@@ -135,6 +138,7 @@ public struct DNSQuestion: Sendable, Hashable {
 }
 
 /// A resource record of the answer, authority or additional section.
+@Lenses(.lensesOnly)
 public struct DNSResourceRecord: Sendable, Hashable {
     public let name: DNSName
     public let type: DNSRecordType

@@ -8,7 +8,7 @@ A pure Swift mDNS / DNS-SD querier (RFC 6762, RFC 6763). Every platform; sockets
 `MDNS` is the Linux and Android backend of `BonjourService` and can be used on its own. It has three
 layers, and only the last one has effects.
 
-**Codec.** ``DNSMessage/decoder`` and ``DNSMessage/encoder`` are `Convert` values between a
+**Codec.** ``DNSCodec/decoder`` and ``DNSCodec/encoder`` are `Convert` values between a
 ``DNSMessage`` and its bytes. The decoder follows name compression, rejects pointers that don't
 point backwards (which also stops loops), and keeps record types it doesn't know as raw bytes.
 Errors are ``DNSDecodingError`` and ``DNSEncodingError``.
@@ -24,7 +24,7 @@ sockets or clocks.
 ``MDNSWorld``, supplied through `Reader`:
 
 ```swift
-let world = MDNSWorld(transport: transport, clock: ContinuousClock().eraseToAnyClock(), tick: .milliseconds(250))
+let world = MDNSWorld(transport: transport, clock: ContinuousClock().eraseToAnyClock())
 
 MDNS.browse(serviceType: DNSName("_airplay._tcp.local."), configuration: .standard)
     .runReader(world) // Publisher<Either<MDNSDiagnostic, [MDNSServiceInstance]>, MDNSError>
@@ -69,6 +69,7 @@ implemented.
 
 ### Codec
 
+- ``DNSCodec``
 - ``DNSDecodingError``
 - ``DNSEncodingError``
 - ``RecordFormatting``

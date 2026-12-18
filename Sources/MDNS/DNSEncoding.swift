@@ -18,26 +18,15 @@ public enum DNSEncodingError: Error, Sendable, Hashable {
 /// An encoder of DNS wire data. Names are written uncompressed.
 public typealias DNSEncoder<A> = ByteEncoder<A, DNSEncodingError>
 
-public extension DNSMessage {
-    /// Encodes the message (names uncompressed).
-    /// - Returns: The bytes, or why the message cannot be encoded.
-    func encode() -> Result<[UInt8], DNSEncodingError> {
-        Self.encoder.run(self)
-    }
-
-    /// The encoder as a composable `Convert` (``DNSWriter/message``).
-    static var encoder: DNSEncoder<DNSMessage> { DNSWriter.message }
-}
-
 /// The DNS wire-format encoders.
 public enum DNSWriter {
     static let uint16: DNSEncoder<UInt16> = .integer(.big)
     static let uint32: DNSEncoder<UInt32> = .integer(.big)
     static let count: DNSEncoder<Int> = ByteEncoders.length(UInt16.self, .big).mapError(DNSEncodingError.binary)
-    /// A record type through its wire code (``DNSRecordType/iso``).
-    static let recordType: DNSEncoder<DNSRecordType> = uint16.contramap(DNSRecordType.iso.get)
-    /// A class word through ``DNSClassField/iso``.
-    static let classField: DNSEncoder<DNSClassField> = uint16.contramap(DNSClassField.iso.reverseGet)
+    /// A record type through its wire code (``DNSCodec/recordType``).
+    static let recordType: DNSEncoder<DNSRecordType> = uint16.contramap(DNSCodec.recordType.get)
+    /// A class word through ``DNSCodec/classField``.
+    static let classField: DNSEncoder<DNSClassField> = uint16.contramap(DNSCodec.classField.reverseGet)
 
     /// A whole message.
     public static let message: DNSEncoder<DNSMessage> =

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // swiftlint:disable discouraged_optional_collection
-#if canImport(Darwin)
+#if canImport(Network)
 import Foundation
 import FP
 import ReactiveConcurrency
@@ -13,19 +13,21 @@ import ReactiveConcurrency
 /// is clean and platform-agnostic; the `NetService` usage is an implementation detail.
 ///
 /// - Parameters:
-///   - service: The service to resolve, typically from a ``bonjourBrowserStream`` event.
+///   - service: The service to resolve, typically from a ``bonjourBrowserStream(serviceType:domain:)`` event.
 ///   - timeout: Maximum time (seconds) to wait for resolution. Defaults to 5 s.
-/// - Returns: A lazy task that, when run, produces a ``ResolvedServiceInfo`` or an error.
+/// - Returns: Once run with a ``BonjourWorld``, a one-shot publisher of the ``ResolvedServiceInfo``
+///   or an error. On subscription, the `NetService` is made by ``BonjourWorld/resolver`` and
+///   scheduled on ``BonjourWorld/resolverRunLoop``, which must be running.
 ///
 /// ## Usage
 ///
 /// ```swift
 /// // Discover a service, resolve its address, then connect via WebSocket
-/// for await result in bonjourBrowserStream(serviceType: "_myapp._tcp.") {
+/// for await result in bonjourBrowserStream(serviceType: "_myapp._tcp.").runReader(bonjour).values {
 ///     guard case .success(.found(let info)) = result else { continue }
 ///
-///     switch await bonjourResolve(info, timeout: 5).run() {
-///     case .success(let resolved):
+///     switch await bonjourResolve(info, timeout: 5).runReader(bonjour).firstResultTask().run() {
+///     case .success(let resolved)?:
 ///         print("host:", resolved.host ?? "?")
 ///         print("port:", resolved.port ?? 0)
 ///         print("IPs:", resolved.ips)
@@ -33,28 +35,38 @@ import ReactiveConcurrency
 ///             let conn = await URLSession.shared.webSocketConnection(with: url).run()
 ///             _ = await conn.send(.text("hello")).run()
 ///         }
-///     case .failure(let err):
+///     case .failure(let err)?:
 ///         print("resolve failed:", err)
+///     case nil:
+///         break
 ///     }
 /// }
 /// ```
 public func bonjourResolve(
     _ service: BonjourServiceInfo,
     timeout: TimeInterval = 5
-) -> Publisher<ResolvedServiceInfo, Error> {
-    Publisher.future {
-        // Declared outside withCheckedContinuation so the async frame retains netService
-        // across the suspension point.
-        let netService = NetService(domain: service.domain, type: service.type, name: service.name)
-        return await withCheckedContinuation { continuation in
-            // Delegate retains itself (via strongSelf) until resolution or timeout fires.
-            let delegate = NetServiceResolveDelegate(
-                netService: netService,
-                continuation: continuation
-            )
-            netService.delegate = delegate
-            netService.resolve(withTimeout: timeout)
+) -> Reader<BonjourWorld, Publisher<ResolvedServiceInfo, Error>> {
+    Reader { world in
+        Publisher.future {
+            await resolve(service, timeout: timeout, resolver: world.resolver, on: world.resolverRunLoop)
         }
+    }
+}
+
+/// Starts the resolve isolated to `runLoop`, so `NetService` is scheduled on its run loop, which
+/// runs, never on a Swift Concurrency thread's, which doesn't.
+private func resolve(
+    _ service: BonjourServiceInfo,
+    timeout: TimeInterval,
+    resolver: @Sendable (BonjourServiceInfo) -> NetService,
+    on runLoop: isolated RunLoopActor
+) async -> Result<ResolvedServiceInfo, Error> {
+    await withCheckedContinuation { continuation in
+        let netService = resolver(service)
+        let delegate = NetServiceResolveDelegate(netService: netService, continuation: continuation)
+        netService.delegate = delegate
+        netService.schedule(in: .current, forMode: .default)
+        netService.resolve(withTimeout: timeout)
     }
 }
 
@@ -74,7 +86,7 @@ private final class NetServiceResolveDelegate: NSObject, NetServiceDelegate, @un
     // async frame holds this delegate alive via strongSelf below.
     private let netService: NetService
     private var continuation: CheckedContinuation<Result<ResolvedServiceInfo, Error>, Never>?
-    // Self-retention: breaks the cycle in complete(_:) once the result is delivered.
+    // Self-retention: breaks the cycle in finish(_:) once the result is delivered.
     private var strongSelf: NetServiceResolveDelegate?
 
     init(
@@ -91,7 +103,7 @@ private final class NetServiceResolveDelegate: NSObject, NetServiceDelegate, @un
         let txt: [String: String]? = sender.txtRecordData()
             .map(NetService.dictionary(fromTXTRecord:))
             .map { $0.compactMapValues { String(data: $0, encoding: .utf8) } }
-        complete(.success(ResolvedServiceInfo(
+        finish(.success(ResolvedServiceInfo(
             name: sender.name,
             type: sender.type,
             domain: sender.domain,
@@ -103,13 +115,15 @@ private final class NetServiceResolveDelegate: NSObject, NetServiceDelegate, @un
     }
 
     func netService(_ sender: NetService, didNotResolve errorDict: [String: NSNumber]) {
-        complete(.failure(BonjourResolveError.didNotResolve(errorDict: errorDict)))
+        finish(.failure(BonjourResolveError.didNotResolve(errorDict: errorDict)))
     }
 
-    private func complete(_ result: Result<ResolvedServiceInfo, Error>) {
+    /// Delivers the result once; later calls do nothing.
+    private func finish(_ result: Result<ResolvedServiceInfo, Error>) {
         continuation?.resume(returning: result)
         continuation = nil
         strongSelf = nil
+        netService.stop()
     }
 }
 #endif
