@@ -39,6 +39,9 @@ let package = Package(
         .library(name: "UDPPosix", targets: ["UDPPosix"]),
         .library(name: "RTP", targets: ["RTP"]),
         .library(name: "AirPlay", targets: ["AirPlay"]),
+        .library(name: "TLV8", targets: ["TLV8"]),
+        .library(name: "SDP", targets: ["SDP"]),
+        .library(name: "PropertyList", targets: ["PropertyList"]),
         .library(name: "MQTT", targets: ["MQTT"]),
         .library(name: "MQTTClient", targets: ["MQTTClient"]),
         .library(name: "MQTTBroker", targets: ["MQTTBroker"]),
@@ -164,6 +167,33 @@ let package = Package(
                 .product(name: "FPMacros", package: "FP"),
                 .product(name: "Hourglass", package: "Hourglass"),
             ] + rcFull
+        ),
+        // TLV8 (HomeKit type-length-value, used by AirPlay 2 pairing): pure codec.
+        .target(
+            name: "TLV8",
+            dependencies: [
+                "Core",
+                .product(name: "FP", package: "FP"),
+                .product(name: "FPMacros", package: "FP"),
+            ]
+        ),
+        // Property lists: a typed value and a pure binary plist (bplist00) codec.
+        .target(
+            name: "PropertyList",
+            dependencies: [
+                "Core",
+                .product(name: "FP", package: "FP"),
+                .product(name: "FPMacros", package: "FP"),
+            ]
+        ),
+        // SDP (RFC 4566) session descriptions: pure, lossless text codec.
+        .target(
+            name: "SDP",
+            dependencies: [
+                "Core",
+                .product(name: "FP", package: "FP"),
+                .product(name: "FPMacros", package: "FP"),
+            ]
         ),
         // RTP (RFC 3550): pure packet model and codec, sender sequencing, stream framing (RFC 4571).
         .target(
@@ -313,6 +343,30 @@ let package = Package(
                 .product(name: "FP", package: "FP"),
                 .product(name: "Hourglass", package: "Hourglass"),
             ] + rcFull
+        ),
+        .testTarget(
+            name: "PropertyListTests",
+            dependencies: [
+                "Core",
+                "PropertyList",
+                .product(name: "FP", package: "FP"),
+            ]
+        ),
+        .testTarget(
+            name: "SDPTests",
+            dependencies: [
+                "Core",
+                "SDP",
+                .product(name: "FP", package: "FP"),
+            ]
+        ),
+        .testTarget(
+            name: "TLV8Tests",
+            dependencies: [
+                "Core",
+                "TLV8",
+                .product(name: "FP", package: "FP"),
+            ]
         ),
         .testTarget(
             name: "AirPlayTests",

@@ -25,6 +25,7 @@ A suite of Swift packages for HTML templating, HTTP client networking, and HTTP 
 - [UDP](#udp) — protocol-neutral UDP datagram transport (`UDP`), with SwiftNIO (`UDPNIO`) and POSIX (`UDPPosix`, kernel receive timestamps) backends
 - [MDNS](#mdns) — pure Swift mDNS / DNS-SD querier (RFC 6762/6763): DNS codec and query state machine, run over `UDP`
 - [AirPlay](#airplay) — AirPlay 1 and 2 control packets (sync, anchor, resend, timing) — pure
+- [Body codecs](#body-codecs) — binary property lists (`PropertyList`), HomeKit TLV8 (`TLV8`) and SDP session descriptions (`SDP`) — pure
 - [RTP](#rtp) — RTP and RTCP (RFC 3550): codecs, sender state machine, sequence comparison, stream framing (RFC 4571) and a UDP sender
 - [MQTT](#mqtt) — MQTT 3.1.1 and 5: packet model and codec, client (`MQTTClient`), broker (`MQTTBroker`) and bridge (`MQTTBridge`) as pure state machines, and one target per transport (`MQTTNWConnection`, `MQTTNIO`, `MQTTWebSocket`)
 
@@ -50,6 +51,9 @@ Android on an emulator, Windows); ❌ means the product does nothing there.
 | **UDPPosix** | ✅ | ✅ | ✅ | ❌ | POSIX sockets with kernel receive timestamps (`SO_TIMESTAMPNS` / `SO_TIMESTAMP`) |
 | **MDNS** | ✅ | ✅ | ✅ | ✅ | DNS codec and querier — pure; sockets need a `UDPTransport` (none runs on Windows yet) |
 | **AirPlay** | ✅ | ✅ | ✅ | ✅ | Control-packet codec — pure |
+| **PropertyList** | ✅ | ✅ | ✅ | ✅ | Typed plist values and a binary plist codec — pure |
+| **TLV8** | ✅ | ✅ | ✅ | ✅ | HomeKit TLV8 codec — pure |
+| **SDP** | ✅ | ✅ | ✅ | ✅ | Session description codec (RFC 4566) — pure |
 | **RTP** | ✅ | ✅ | ✅ | ✅ | RTP and RTCP codecs, sender, framing — pure; `RTPSession` sends over a `UDPTransport` (none runs on Windows yet) |
 | **MQTT** | ✅ | ✅ | ✅ | ✅ | Packet model, codec, topic matching — pure |
 | **MQTTClient** | ✅ | ✅ | ✅ | ❌ | Connecting needs a transport below; none runs on Windows yet |
@@ -87,6 +91,9 @@ Add individual products to your targets as needed:
 .product(name: "MDNS",            package: "NetworkTools"),
 .product(name: "RTP",             package: "NetworkTools"),
 .product(name: "AirPlay",         package: "NetworkTools"),
+.product(name: "PropertyList",    package: "NetworkTools"),
+.product(name: "TLV8",            package: "NetworkTools"),
+.product(name: "SDP",             package: "NetworkTools"),
 .product(name: "MQTT",            package: "NetworkTools"),
 .product(name: "MQTTClient",      package: "NetworkTools"),
 .product(name: "MQTTBroker",      package: "NetworkTools"),
@@ -852,6 +859,46 @@ AirPlayControlCodec.decoder.run(datagram)    // Result<AirPlayControlPacket, Air
 
 The AirPlay session itself (RTSP setup, pairing, encryption, sync and resend policy) is still to
 come.
+
+---
+
+## Body codecs
+
+The bodies AirPlay's RTSP requests and responses carry, each a pure codec of `Convert` values kept
+apart from its model.
+
+**`PropertyList`**: binary property lists (`bplist00`), as in `GET /info` and `SETUP`. `PropertyList`
+is a typed, `Sendable` enum (`boolean`, `integer`, `real`, `date`, `data`, `string`, `uid`,
+`array`, `dictionary`), unlike Foundation's `Any`. The codec needs no Foundation, encodes
+deterministically (sorted keys) and is checked against Foundation's reader and writer.
+
+```swift
+import PropertyList
+
+let info = BinaryPropertyListCodec.decoder.run(body)      // Result<PropertyList, PropertyListDecodingError>
+let model = try info.get()["model"].flatMap(PropertyList.prism.string.preview)
+BinaryPropertyListCodec.encoder.run(.dictionary(["qualifier": .array([.string("txtAirPlay")])]))
+```
+
+**`TLV8`**: HomeKit's type-length-value format, as in `/pair-setup` and `/pair-verify`. Values over
+255 bytes are split into fragments on the wire and joined again when read.
+
+```swift
+import TLV8
+
+TLV8Codec.encoder.run([TLV8Item(type: 0x06, value: [0x01]), TLV8Item(type: 0x00, value: [0x00])])
+TLV8Codec.decoder.run(bytes).map { $0.first(ofType: 0x06)?.value }
+```
+
+**`SDP`**: session descriptions (RFC 4566), as in `ANNOUNCE`. Lossless: lines the model doesn't
+know are kept, so a description encodes back to the same lines.
+
+```swift
+import SDP
+
+let description = SDPCodec.decoder.run(announceBody)     // Result<SessionDescription, SDPDecodingError>
+try description.get().media.first?.attributes.value(of: "rtpmap")   // "96 AppleLossless"
+```
 
 ---
 
