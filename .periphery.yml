@@ -12,6 +12,7 @@ targets:
   - UDP
   - UDPNIO
   - MDNS
+  - RTP
   - WebSocketClient
   - WebSocketClientNIO
   - Multipeer
@@ -32,4 +33,5 @@ targets:
   - MQTTBridgeTests
   - MQTTTransportTests
   - MDNSTests
+  - RTPTests
   - UDPNIOTests

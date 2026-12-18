@@ -24,6 +24,7 @@ A suite of Swift packages for HTML templating, HTTP client networking, and HTTP 
 - [BonjourService](#bonjourservice) — Bonjour discovery and advertising exposed as `Publisher` streams; browse and resolve on Linux and Android through `MDNS`
 - [UDP](#udp) — protocol-neutral UDP datagram transport (`UDP`), with a SwiftNIO backend (`UDPNIO`)
 - [MDNS](#mdns) — pure Swift mDNS / DNS-SD querier (RFC 6762/6763): DNS codec and query state machine, run over `UDP`
+- [RTP](#rtp) — RTP packets (RFC 3550): codec, sender state machine, sequence comparison and stream framing (RFC 4571) — pure
 - [MQTT](#mqtt) — MQTT 3.1.1 and 5: packet model and codec, client (`MQTTClient`), broker (`MQTTBroker`) and bridge (`MQTTBridge`) as pure state machines, and one target per transport (`MQTTNWConnection`, `MQTTNIO`, `MQTTWebSocket`)
 
 ---
@@ -46,6 +47,7 @@ Android on an emulator, Windows); ❌ means the product does nothing there.
 | **UDP** | ✅ | ✅ | ✅ | ✅ | Transport abstraction — pure |
 | **UDPNIO** | ✅ | ✅ | ✅ | ❌ | swift-nio UDP: unicast, broadcast, multicast |
 | **MDNS** | ✅ | ✅ | ✅ | ✅ | DNS codec and querier — pure; sockets need a `UDPTransport` (none runs on Windows yet) |
+| **RTP** | ✅ | ✅ | ✅ | ✅ | Packet codec, sender, framing — pure; `RTPSession` sends over a `UDPTransport` (none runs on Windows yet) |
 | **MQTT** | ✅ | ✅ | ✅ | ✅ | Packet model, codec, topic matching — pure |
 | **MQTTClient** | ✅ | ✅ | ✅ | ❌ | Connecting needs a transport below; none runs on Windows yet |
 | **MQTTBroker** | ✅ | ✅ | ✅ | ❌ | Accepting needs a listener below; none runs on Windows yet |
@@ -79,6 +81,7 @@ Add individual products to your targets as needed:
 .product(name: "UDP",             package: "NetworkTools"),
 .product(name: "UDPNIO",          package: "NetworkTools"),
 .product(name: "MDNS",            package: "NetworkTools"),
+.product(name: "RTP",             package: "NetworkTools"),
 .product(name: "MQTT",            package: "NetworkTools"),
 .product(name: "MQTTClient",      package: "NetworkTools"),
 .product(name: "MQTTBroker",      package: "NetworkTools"),
@@ -752,6 +755,47 @@ MDNS.resolve(instance: DNSName("Kitchen._airplay._tcp.local."), timeout: .second
 
 Undecodable packets and failed sends arrive on the success side as `MDNSDiagnostic` values, so they
 never end a browse; `MDNSError` is kept for a socket that can't open or a resolve that times out.
+
+---
+
+## RTP
+
+RTP data packets (RFC 3550): a pure codec, sender and framing, plus `RTPSession`, which sends over a
+`UDPTransport`. Profile-specific packets (AirPlay's control and sync packets) belong to the protocol
+built on top.
+
+```swift
+import RTP
+
+// Codec: Convert values, Result with specific errors.
+let packet = RTPPacket(payloadType: 96, sequenceNumber: 1, timestamp: 352, ssrc: 0x1234_5678, payload: audio)
+RTPCodec.encoder.run(packet)  // Result<[UInt8], RTPEncodingError>
+RTPCodec.decoder.run(bytes)   // Result<RTPPacket, RTPDecodingError>
+
+// Sender: a Stateful step; the random start is a Gen run at the boundary.
+var rng = SystemRandomNumberGenerator()
+let start = RTPSenderState.random(payloadType: 96).run(&rng)
+let (first, next) = RTPSender.next(frame, frames: 352).runStateful(start)
+
+// Receiver: wrap-aware comparison.
+RTPSerial.isNewer(UInt16(0), than: 65_535)   // true
+
+// TCP: 16-bit length-prefixed frames, fed chunk by chunk.
+let (frames, buffer) = RTPFraming.rfc4571.feed(chunk).runStateful(RTPFrameBuffer())
+
+// UDP: each RTPMedia chunk becomes the next packet; optional pacing at the media clock rate.
+RTPSession.send(media, to: receiver, binding: anyPort, start: start, pacing: RTPPacing(clockRate: 44_100))
+    .runReader(RTPWorld(transport: transport, clock: ContinuousClock().eraseToAnyClock()))
+    // Publisher<Either<RTPSendDiagnostic, RTPPacket>, RTPSendError>
+```
+
+- `RTPPacket` stores only what varies. The version is always 2; the padding bit, extension bit and
+  CSRC count follow from `paddingLength`, `headerExtension` and `csrcs`. Lenses and `with(...)`
+  come from FP's `@Lenses`.
+- The sender moves the sequence number by one and the timestamp by the frames each payload covers,
+  wrapping both. `RTPSender.skip(frames:)` moves the timestamp alone, for suppressed silence.
+- `RTPFraming.rfc4571`'s length counts the packet; `RTPFraming.inclusiveLength` counts its own two
+  octets too, as AirPlay 2's buffered audio does (shairport-sync, `ap2_buffered_audio_processor.c`).
 
 ---
 

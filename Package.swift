@@ -36,6 +36,7 @@ let package = Package(
         .library(name: "MDNS", targets: ["MDNS"]),
         .library(name: "UDP", targets: ["UDP"]),
         .library(name: "UDPNIO", targets: ["UDPNIO"]),
+        .library(name: "RTP", targets: ["RTP"]),
         .library(name: "MQTT", targets: ["MQTT"]),
         .library(name: "MQTTClient", targets: ["MQTTClient"]),
         .library(name: "MQTTBroker", targets: ["MQTTBroker"]),
@@ -148,6 +149,17 @@ let package = Package(
                 .product(name: "FPMacros", package: "FP"),
                 .product(name: "Hourglass", package: "Hourglass"),
             ] + rcFull
+        ),
+        // RTP (RFC 3550): pure packet model and codec, sender sequencing, stream framing (RFC 4571).
+        .target(
+            name: "RTP",
+            dependencies: [
+                "Core",
+                "UDP",
+                .product(name: "FP", package: "FP"),
+                .product(name: "FPMacros", package: "FP"),
+                .product(name: "Hourglass", package: "Hourglass"),
+            ] + rc
         ),
         .target(
             name: "MQTT",
@@ -276,6 +288,16 @@ let package = Package(
                 .product(name: "FP", package: "FP"),
                 .product(name: "Hourglass", package: "Hourglass"),
             ] + rcFull
+        ),
+        .testTarget(
+            name: "RTPTests",
+            dependencies: [
+                "Core",
+                "RTP",
+                "UDP",
+                .product(name: "FP", package: "FP"),
+                .product(name: "Hourglass", package: "Hourglass"),
+            ] + rc
         ),
         .testTarget(
             name: "UDPNIOTests",
