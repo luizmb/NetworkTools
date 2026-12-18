@@ -19,7 +19,7 @@ A suite of Swift packages for HTML templating, HTTP client networking, and HTTP 
 - [HTMLTemplating](#htmltemplating) — file-based HTML template engine with `{{}}` directives
 - [Multipeer](#multipeer) — `MultipeerConnectivity` wrapper exposing advertiser/browser/session events as `Publisher`s
 - [NetworkClient](#networkclient) — composable HTTP client: one `HTTPClient` type + pure decorators for mocking, recording, and replaying
-- [NetworkServer](#networkserver) — embedded NIO-backed HTTP server with a typed functional routing DSL
+- [NetworkServer](#networkserver) — embedded NIO-backed HTTP server with a typed functional routing DSL, and streamed responses (Server-Sent Events via `SSE`)
 - [WebSocketClient](#websocketclient) — full-duplex WebSocket client exposing a `WebSocketConnection` with `Publisher`-based receive/send; `WebSocketClientNIO` opens one over swift-nio
 - [BonjourService](#bonjourservice) — Bonjour discovery and advertising exposed as `Publisher` streams; browse and resolve on Linux and Android through `MDNS`
 - [UDP](#udp) — protocol-neutral UDP datagram transport (`UDP`), with SwiftNIO (`UDPNIO`) and POSIX (`UDPPosix`, kernel receive timestamps) backends
@@ -44,6 +44,7 @@ Android on an emulator, Windows); ❌ means the product does nothing there.
 | **HTMLTemplating** | ✅ | ✅ | ✅ | ✅ | Pure `FP` + Foundation |
 | **NetworkClient** | ✅ | ✅ | ✅ | ✅ | `URLSession` (`FoundationNetworking` off Apple) |
 | **NetworkServer** | ✅ | ✅ | ✅ | ❌ | swift-nio; `NIOPosix` has no Windows support |
+| **SSE** | ✅ | ✅ | ✅ | ✅ | Server-Sent Events codec — pure |
 | **WebSocketClient** | ✅ | ✅ | ✅ | ❌ | `URLSessionWebSocketTask` on Apple; anywhere else through `WebSocketClientNIO` |
 | **WebSocketClientNIO** | ✅ | ✅ | ✅ | ❌ | swift-nio WebSocket (`ws://` and `wss://`) |
 | **Multipeer** | ✅ | ❌ | ❌ | ❌ | `MultipeerConnectivity` |
@@ -88,6 +89,7 @@ Add individual products to your targets as needed:
 .product(name: "HTMLTemplating",  package: "NetworkTools"),
 .product(name: "NetworkClient",   package: "NetworkTools"),
 .product(name: "NetworkServer",   package: "NetworkTools"),
+.product(name: "SSE",             package: "NetworkTools"),
 .product(name: "WebSocketClient", package: "NetworkTools"),
 .product(name: "WebSocketClientNIO", package: "NetworkTools"),
 .product(name: "BonjourService",  package: "NetworkTools"),
@@ -529,6 +531,23 @@ _ = startServer(host: "127.0.0.1", port: 8080, router: router)
 ```
 
 Routes also support **typed URL params** (`get("/users/:id", params: .decode(UserParams.self, using: \.dictionaryDecoderFactory))`) and **typed query params**, surfaced on the `TypedRequest`. Response builders on `Result<Response, ResponseError>`: `.html`, `.json(_, encoder:)`, `.raw`, `.image`. An unmatched request falls through `<|>`; a total miss is a `404`.
+
+### Streamed responses and Server-Sent Events
+
+A `Response` can carry a `Publisher<Data, Never>` instead of a body: the server sends each chunk as
+it arrives (chunked transfer encoding), ends the response when the publisher finishes, and cancels
+it when the client goes away. `Response.eventStream` serves a `Publisher<SSEMessage, Never>` as
+`text/event-stream`, written by the `SSE` target's pure codec:
+
+```swift
+import SSE
+
+let updates: Publisher<SSEMessage, Never> = status.map { .event(ServerSentEvent(event: "status", data: $0.json)) }
+let route = when(get("/events") >=> ignoreBody() >=> response { _ in .success(.eventStream(updates)) }, injecting: Env.self)
+
+// Clients read a stream chunk by chunk:
+let (messages, state) = SSECodec.feed(chunk).runStateful(previous)
+```
 
 ---
 
