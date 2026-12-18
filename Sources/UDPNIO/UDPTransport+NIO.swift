@@ -2,6 +2,7 @@
 
 #if canImport(NIOPosix)
 import FP
+import Hourglass
 import NIOCore
 import NIOPosix
 import ReactiveConcurrency
@@ -11,11 +12,17 @@ import UDP
 public struct UDPNIOWorld: Sendable {
     /// The event loop group sockets run on. The application owns its lifecycle.
     public let group: any EventLoopGroup
+    /// Stamps each received datagram (`DatagramTimestamp.clock(_:)`) as it reaches the channel.
+    /// SwiftNIO doesn't pass kernel timestamps on; `UDPPosix` has them.
+    public let clock: AnyClock<Duration>
 
     /// Creates a world.
-    /// - Parameter group: The event loop group sockets run on.
-    public init(group: any EventLoopGroup) {
+    /// - Parameters:
+    ///   - group: The event loop group sockets run on.
+    ///   - clock: The clock that stamps received datagrams.
+    public init<C: Clock>(group: any EventLoopGroup, clock: C) where C.Duration == Duration {
         self.group = group
+        self.clock = clock.eraseToAnyClock()
     }
 }
 
@@ -27,30 +34,30 @@ public extension UDPTransport {
     /// subscribed. Multicast groups are joined on the interface the system picks for the group.
     ///
     /// ```swift
-    /// let world = UDPNIOWorld(group: MultiThreadedEventLoopGroup(numberOfThreads: 1))
+    /// let world = UDPNIOWorld(group: MultiThreadedEventLoopGroup(numberOfThreads: 1), clock: ContinuousClock())
     /// let udp = UDPTransport.nio.runReader(world)
     /// ```
     static var nio: Reader<UDPNIOWorld, UDPTransport> {
         Reader { world in
             UDPTransport { binding in
                 .future { () async -> Result<UDPSocket, UDPError> in
-                    await openSocket(binding, group: world.group)
+                    await openSocket(binding, world: world)
                 }
             }
         }
     }
 }
 
-private func openSocket(_ binding: UDPBinding, group: any EventLoopGroup) async -> Result<UDPSocket, UDPError> {
-    let (inbound, sink) = AsyncStream<Result<Datagram, UDPError>>.makeStream()
+private func openSocket(_ binding: UDPBinding, world: UDPNIOWorld) async -> Result<UDPSocket, UDPError> {
+    let (inbound, sink) = AsyncStream<Result<Datagram, UDPError>>.makeStream(bufferingPolicy: .bufferingNewest(UDPSocket.bufferLimit))
     let reuse: SocketOptionValue = binding.reuseAddress ? 1 : 0
-    let bootstrap = DatagramBootstrap(group: group)
+    let bootstrap = DatagramBootstrap(group: world.group)
         .channelOption(ChannelOptions.socketOption(.so_reuseaddr), value: reuse)
         .channelOption(ChannelOptions.socketOption(.so_reuseport), value: reuse)
         .channelOption(ChannelOptions.socketOption(.so_broadcast), value: binding.broadcast ? 1 : 0)
         .channelInitializer { channel in
             channel.eventLoop.makeCompletedFuture {
-                try channel.pipeline.syncOperations.addHandler(InboundDatagrams(sink))
+                try channel.pipeline.syncOperations.addHandler(InboundDatagrams(sink, clock: world.clock))
             }
         }
     let channel: any Channel
@@ -122,23 +129,28 @@ private func udpSocket(_ channel: any Channel, inbound: AsyncStream<Result<Datag
     )
 }
 
-/// Forwards every inbound datagram to an `AsyncStream`, then finishes it when the channel goes inactive.
+/// Forwards every inbound datagram, stamped with the world's clock, to an `AsyncStream`, then
+/// finishes it when the channel goes inactive.
 private final class InboundDatagrams: ChannelInboundHandler, Sendable {
     typealias InboundIn = AddressedEnvelope<ByteBuffer>
 
     private let sink: AsyncStream<Result<Datagram, UDPError>>.Continuation
+    private let clock: AnyClock<Duration>
 
-    init(_ sink: AsyncStream<Result<Datagram, UDPError>>.Continuation) {
+    init(_ sink: AsyncStream<Result<Datagram, UDPError>>.Continuation, clock: AnyClock<Duration>) {
         self.sink = sink
+        self.clock = clock
     }
 
     func channelRead(context: ChannelHandlerContext, data: NIOAny) {
+        let arrived = DatagramTimestamp.clock(clock.now.offset)
         var envelope = unwrapInboundIn(data)
         let remote = UDPEndpoint(
             host: envelope.remoteAddress.ipAddress ?? "",
             port: envelope.remoteAddress.port.flatMap(UInt16.init(exactly:)) ?? 0
         )
-        sink.yield(.success(Datagram(remote: remote, payload: envelope.data.readBytes(length: envelope.data.readableBytes) ?? [])))
+        let payload = envelope.data.readBytes(length: envelope.data.readableBytes) ?? []
+        sink.yield(.success(Datagram(remote: remote, payload: payload, receivedAt: arrived)))
     }
 
     func channelInactive(context: ChannelHandlerContext) {

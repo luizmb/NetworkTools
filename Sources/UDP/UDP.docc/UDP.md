@@ -5,7 +5,8 @@ A protocol-neutral UDP datagram transport, described as values. Every platform.
 ## Overview
 
 Protocols that run over UDP are written against ``UDPTransport`` and stay free of a socket library;
-a backend such as `UDPNIO` supplies the real socket at the application's boundary.
+a backend supplies the real socket at the application's boundary: `UDPNIO` (SwiftNIO) or `UDPPosix`
+(plain POSIX sockets, with kernel receive timestamps).
 
 ```swift
 let binding = UDPBinding(
@@ -23,6 +24,11 @@ Binding is cold: nothing opens until the publisher is subscribed. A ``UDPSocket`
 datagrams as a `receive` publisher, and `send` and `close` as publishers too.
 ``UDPTransport/unavailable`` fails every bind, for platforms or tests without sockets.
 
+A received ``Datagram`` says when it arrived in ``Datagram/receivedAt``: a
+``DatagramTimestamp/kernel(sinceEpoch:)`` time when the backend reads the kernel's timestamp, or a
+``DatagramTimestamp/clock(_:)`` reading of the backend's injected clock. Each socket keeps at most
+``UDPSocket/bufferLimit`` unread datagrams, dropping the oldest.
+
 ## Topics
 
 ### Transport
@@ -35,6 +41,7 @@ datagrams as a `receive` publisher, and `send` and `close` as publishers too.
 ### Datagrams
 
 - ``Datagram``
+- ``DatagramTimestamp``
 - ``UDPEndpoint``
 
 ### Errors

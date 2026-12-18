@@ -21,20 +21,36 @@ public struct UDPEndpoint: Sendable, Hashable, CustomStringConvertible {
     public var description: String { host.contains(":") ? "[\(host)]:\(port)" : "\(host):\(port)" }
 }
 
+/// When a datagram was received, and by which clock.
+public enum DatagramTimestamp: Sendable, Hashable {
+    /// Taken by the kernel as the datagram arrived (`SO_TIMESTAMPNS` on Linux, `SO_TIMESTAMP` on
+    /// Apple platforms): wall-clock time since the Unix epoch (`CLOCK_REALTIME`).
+    case kernel(sinceEpoch: Duration)
+    /// Read from the transport's injected clock when the datagram reached the transport: that
+    /// clock's `AnyClock` offset, so comparable with other readings of the same erased clock (e.g.
+    /// a world that shares it), not across clocks. Later than the arrival by however long the
+    /// transport took to wake up.
+    case clock(Duration)
+}
+
 /// One UDP datagram: its payload and the remote end (the sender when received, the destination when sent).
 public struct Datagram: Sendable, Hashable {
     /// The sender of a received datagram, or the destination of one to send.
     public let remote: UDPEndpoint
     /// The datagram's bytes.
     public let payload: [UInt8]
+    /// When a received datagram arrived; `nil` for one to send.
+    public let receivedAt: DatagramTimestamp?
 
     /// Creates a datagram.
     /// - Parameters:
     ///   - remote: The sender or the destination.
     ///   - payload: The bytes.
-    public init(remote: UDPEndpoint, payload: [UInt8]) {
+    ///   - receivedAt: When it arrived, for a received datagram.
+    public init(remote: UDPEndpoint, payload: [UInt8], receivedAt: DatagramTimestamp? = nil) {
         self.remote = remote
         self.payload = payload
+        self.receivedAt = receivedAt
     }
 }
 
@@ -91,8 +107,10 @@ public struct UDPBinding: Sendable, Hashable {
 
 /// A bound UDP socket.
 ///
-/// `receive` emits every inbound datagram from the moment the socket is bound (datagrams are
-/// buffered until it is subscribed) and closes the socket when its subscription ends.
+/// `receive` emits every inbound datagram from the moment the socket is bound and closes the socket
+/// when its subscription ends. Until it is subscribed, and while its subscriber falls behind, the
+/// newest ``UDPSocket/bufferLimit`` datagrams are kept and older ones dropped, so a stalled reader
+/// can't grow memory without bound.
 public struct UDPSocket: Sendable {
     /// The local port actually bound (useful after binding port `0`).
     public let localPort: UInt16
@@ -102,6 +120,9 @@ public struct UDPSocket: Sendable {
     public let send: @Sendable (Datagram) -> Publisher<Void, UDPError>
     /// Closes the socket.
     public let close: @Sendable () -> Publisher<Void, Never>
+
+    /// How many unread datagrams a socket keeps before dropping the oldest.
+    public static let bufferLimit = 4_096
 
     /// Creates a socket from its operations.
     /// - Parameters:

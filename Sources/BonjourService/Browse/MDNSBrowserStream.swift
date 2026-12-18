@@ -20,15 +20,14 @@ public extension MDNSWorld {
     ///
     /// ```swift
     /// let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
-    /// let world = BonjourWorld.nio(UDPNIOWorld(group: group), clock: ContinuousClock())
+    /// let world = BonjourWorld.nio(UDPNIOWorld(group: group, clock: ContinuousClock()))
     /// bonjourBrowserStream(serviceType: "_airplay._tcp").runReader(world)
     /// ```
-    /// - Parameters:
-    ///   - udp: The event loop group the socket runs on.
-    ///   - clock: The clock timers run on.
+    /// - Parameter udp: The event loop group the socket runs on, and the clock that both stamps
+    ///   datagrams and times the querier.
     /// - Returns: The world.
-    static func nio<C: Clock>(_ udp: UDPNIOWorld, clock: C) -> MDNSWorld where C.Duration == Duration {
-        MDNSWorld(transport: UDPTransport.nio.runReader(udp), clock: clock.eraseToAnyClock())
+    static func nio(_ udp: UDPNIOWorld) -> MDNSWorld {
+        MDNSWorld(transport: UDPTransport.nio.runReader(udp), clock: udp.clock)
     }
 }
 
