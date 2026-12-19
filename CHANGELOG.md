@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **Breaking:** HTMLTemplating's free functions moved onto the types they return. `render(_:_:)` is now
+  `HTMLTemplate.render(_:_:)` and `loadTemplate(_:)` is now `HTMLTemplate.load(_:)`, where
+  `HTMLTemplate<Output>` is `ReaderTResult<HTMLEnvironment, TemplateError, Output>`. `esc(_:)` and `escAttr(_:)` are
+  now `String.htmlEscaped(_:)` and `String.htmlAttributeEscaped(_:)`.
 - **Breaking:** Multipeer's browser and advertiser are `Reader`s of a new `MultipeerWorld`, like `Bonjour`:
   `multipeerBrowserStream(myselfAsPeer:serviceType:)` is now `Multipeer.browse(myselfAsPeer:serviceType:)` and
   `multipeerAdvertiserStream(myselfAsPeer:serviceType:discoveryInfo:)` is now
