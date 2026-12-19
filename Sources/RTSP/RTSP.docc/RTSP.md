@@ -34,6 +34,12 @@ let events = RTSPClient.session(
 The protocol is ``RTSPClientMachine/step(_:)``, a pure `Stateful` step that can be tested without
 a network; ``RTSPClient`` only connects it.
 
+A session can run its bytes through a `ByteStreamLayer`, and
+``RTSPClient/session(to:headers:layer:control:actions:)`` also lets the application steer that layer:
+its actions are ``RTSPClientAction``s, requests and layer actions in one ordered stream, so a switch
+to encryption lands exactly between the requests around it. Send the switch only once the response
+to the request before it has arrived.
+
 ## Topics
 
 ### Session
@@ -42,6 +48,7 @@ a network; ``RTSPClient`` only connects it.
 - ``RTSPWorld``
 - ``RTSPClientEvent``
 - ``RTSPClientError``
+- ``RTSPClientAction``
 
 ### Protocol
 

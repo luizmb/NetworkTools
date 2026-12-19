@@ -855,6 +855,18 @@ pure transformation each way with its own state (AirPlay 2's encrypted stream is
 session keeps the layer's state in its own `scan`, next to the protocol's, so writes are
 transformed in the order they are made and no reference type remembers anything between them.
 
+AirPlay 2 starts in plaintext and turns encryption on after `/pair-verify`. `ByteStreamLayer.switchable`
+starts plain and switches when `Stateful.switchOn` runs; `session(to:headers:layer:control:actions:)`
+takes requests and layer actions in one ordered stream, so the switch lands between the right requests:
+
+```swift
+let encrypted: @Sendable (EncryptedStreamKeys) -> ByteStreamLayer<EncryptedStreamState, TCPError> = { keys in
+    EncryptedFraming.layer(keys).runReader(world).mapError { $0.tcpError }
+}
+RTSPClient.session(to: speaker, layer: .switchable(encrypted), control: { .switchOn($0, using: encrypted) }, actions: actions)
+// actions: .request(pairVerify); once its response is in, .layer(keys), then .request(…)
+```
+
 ---
 
 ## EncryptedStream
