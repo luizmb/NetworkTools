@@ -151,7 +151,7 @@ public struct HTMLEnvironment {
 }
 ```
 
-All IO flows through the environment. Neither `render` nor `loadTemplate` performs IO directly.
+All IO flows through the environment. Neither `HTMLTemplate.render` nor `HTMLTemplate.load` performs IO directly.
 
 ```swift
 // A template context: keys map to strings, booleans, or lists of sub-contexts.
@@ -169,10 +169,12 @@ public enum TemplateError: Error {
 }
 ```
 
-### `render`
+### `HTMLTemplate.render`
 
 ```swift
-func render(_ template: String, _ context: Context) -> ReaderTResult<HTMLEnvironment, TemplateError, String>
+typealias HTMLTemplate<Output> = ReaderTResult<HTMLEnvironment, TemplateError, Output>
+
+static func HTMLTemplate.render(_ template: String, _ context: Context) -> HTMLTemplate<String>
 ```
 
 The entry point. Returns a `ReaderTResult` stack (wrapping `Reader<HTMLEnvironment, Result<String, TemplateError>>`); leave with `.rawValue` and run it with an `HTMLEnvironment`.
@@ -180,7 +182,7 @@ The entry point. Returns a `ReaderTResult` stack (wrapping `Reader<HTMLEnvironme
 ```swift
 let env = HTMLEnvironment.live(path: "/path/to/templates")
 
-let result = render("Hello, {{name}}!", ["name": .string("World")])
+let result = HTMLTemplate.render("Hello, {{name}}!", ["name": .string("World")])
     .rawValue.runReader(env)
 
 // result == .success("Hello, World!")
@@ -196,14 +198,14 @@ let ctx: Context = [
     "title": .string("My Page"),
     "body":  .string("Welcome!"),
 ]
-let html = try render(template, ctx).rawValue.runReader(env).get()
+let html = try HTMLTemplate.render(template, ctx).rawValue.runReader(env).get()
 // "<title>My Page</title><p>Welcome!</p>"
 ```
 
 Booleans render as `"true"` or `"false"`:
 
 ```swift
-render("Active: {{active}}", ["active": .bool(true)]).rawValue.runReader(env)
+HTMLTemplate.render("Active: {{active}}", ["active": .bool(true)]).rawValue.runReader(env)
 // .success("Active: true")
 ```
 
@@ -223,7 +225,7 @@ let ctx: Context = [
 ]
 
 let template = "<ul>{{#each players row}}</ul>"
-let html = try render(template, ctx).rawValue.runReader(env).get()
+let html = try HTMLTemplate.render(template, ctx).rawValue.runReader(env).get()
 // "<ul><li>Alice — 42</li><li>Bob — 37</li></ul>"
 ```
 
@@ -242,7 +244,7 @@ let ctx: Context = [
     "username": .string("alice"),
     "isAdmin":  .bool(true),
 ]
-let html = try render(template, ctx).rawValue.runReader(env).get()
+let html = try HTMLTemplate.render(template, ctx).rawValue.runReader(env).get()
 // "<p>alice<span class=\"admin\">Admin</span></p>"
 ```
 
@@ -269,7 +271,7 @@ let ctx: Context = [
     "content":  .string("<p>Hello</p>"),
     "year":     .string("2025"),
 ]
-let html = try render(template, ctx).rawValue.runReader(env).get()
+let html = try HTMLTemplate.render(template, ctx).rawValue.runReader(env).get()
 ```
 
 Includes compose freely — a fragment can itself contain `#include`, `#each`, and `#if` directives. Errors propagate outward through the `Result`.
@@ -277,24 +279,24 @@ Includes compose freely — a fragment can itself contain `#include`, `#each`, a
 ### HTML escaping
 
 ```swift
-esc("<script>alert('xss')</script>")
+String.htmlEscaped("<script>alert('xss')</script>")
 // "&lt;script&gt;alert('xss')&lt;/script&gt;"
 
-escAttr(#"say "hello""#)
+String.htmlAttributeEscaped(#"say "hello""#)
 // "say &quot;hello&quot;"
 ```
 
-`esc` escapes `&`, `<`, `>`. `escAttr` additionally escapes `"` for use inside HTML attributes.
+`String.htmlEscaped` escapes `&`, `<`, `>`. `String.htmlAttributeEscaped` additionally escapes `"` for use inside HTML attributes.
 
 ### Template loader
 
-`loadTemplate` reads a named `.template` file via the environment and returns the same `ReaderTResult` stack as `render`. Chain them with `>>-` so the environment is injected once and a load failure skips the render:
+`HTMLTemplate.load` reads a named `.template` file via the environment and returns the same `ReaderTResult` stack as `HTMLTemplate.render`. Chain them with `>>-` so the environment is injected once and a load failure skips the render:
 
 ```swift
 let ctx: Context = ["title": .string("Home"), "body": .string("<p>Hello</p>")]
 
 // >>- is the ReaderTResult bind: threads the Result error automatically.
-let page = loadTemplate("index") >>- { source in render(source, ctx) }
+let page = HTMLTemplate.load("index") >>- { source in HTMLTemplate.render(source, ctx) }
 
 // Direct filesystem:
 let html = page.rawValue.runReader(.live(path: "/app/templates"))
@@ -308,11 +310,11 @@ let html = page.rawValue.runReader(.mockSuccess(contents: "<p>{{body}}</p>"))
 
 ### Composing with Reader
 
-Because `render` reads its environment, you can swap the environment entirely without touching the template logic:
+Because `HTMLTemplate.render` reads its environment, you can swap the environment entirely without touching the template logic:
 
 ```swift
 let pageReader: ReaderTResult<HTMLEnvironment, TemplateError, String> =
-    render("{{#include layout}}", [
+    HTMLTemplate.render("{{#include layout}}", [
         "title":   .string("Dashboard"),
         "content": .string(bodyHTML),
     ])
@@ -329,7 +331,7 @@ let testHTML = pageReader.rawValue.runReader(.mockSuccess(contents: "<html>{{con
 let failHTML = pageReader.rawValue.runReader(.mockFailure(error: URLError(.fileDoesNotExist)))
 ```
 
-All IO is fully contained in the environment — `render` never touches the filesystem directly.
+All IO is fully contained in the environment — `HTMLTemplate.render` never touches the filesystem directly.
 
 ---
 

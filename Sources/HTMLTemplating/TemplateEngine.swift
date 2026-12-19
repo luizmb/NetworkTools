@@ -77,37 +77,51 @@ public enum TemplateError: Error {
     case readError(String, Error)
 }
 
-// MARK: - Render
+// MARK: - Render and load
 
-/// Renders `template`, resolving `{{key}}`, `{{#each key fragment}}`,
-/// `{{#if key fragment}}` and `{{#include fragment}}` directives.
-///
-/// Returns the `ReaderTResult` stack, so it chains with `>>-` (`loadTemplate("index") >>- { render($0, ctx) }`);
+/// A template operation: a `ReaderTResult` of ``HTMLEnvironment`` that fails with ``TemplateError``.
+/// Its operations chain with `>>-` (`HTMLTemplate.load("index") >>- { HTMLTemplate.render($0, ctx) }`);
 /// leave with `.rawValue` to run it.
-public func render(_ template: String, _ context: Context) -> ReaderTResult<HTMLEnvironment, TemplateError, String> {
-    ReaderTResult(renderImpl(template, context))
-}
+public typealias HTMLTemplate<Output> = ReaderTResult<HTMLEnvironment, TemplateError, Output>
 
-// MARK: - Bundle-based loader
+public extension HTMLTemplate<String> {
+    /// Renders `template`, resolving `{{key}}`, `{{#each key fragment}}`,
+    /// `{{#if key fragment}}` and `{{#include fragment}}` directives.
+    /// - Parameters:
+    ///   - template: The template source.
+    ///   - context: The values its directives read.
+    /// - Returns: The rendered text, once run with an ``HTMLEnvironment``.
+    static func render(_ template: String, _ context: Context) -> HTMLTemplate<String> {
+        ReaderTResult(renderImpl(template, context))
+    }
 
-/// Resolves `name` via `env.findResource`, then reads its contents via `env.readFile`.
-public func loadTemplate(_ name: String) -> ReaderTResult<HTMLEnvironment, TemplateError, String> {
-    ReaderTResult(Reader { env in
-        guard let url = env.find("\(name).template") else { return .failure(.notFound(name)) }
-        return env.readFile(url).mapError { .readError(name, $0) }
-    })
+    /// Reads the template `name` (the file `name.template`) through the environment's `find` and `readFile`.
+    /// - Parameter name: The template's name, without the `.template` extension.
+    /// - Returns: The template source, once run with an ``HTMLEnvironment``.
+    static func load(_ name: String) -> HTMLTemplate<String> {
+        ReaderTResult(Reader { env in
+            guard let url = env.find("\(name).template") else { return .failure(.notFound(name)) }
+            return env.readFile(url).mapError { .readError(name, $0) }
+        })
+    }
 }
 
 // MARK: - HTML escaping
 
-/// Escapes `&`, `<` and `>`. Text with nothing to escape is returned as is, without a copy.
-public func esc(_ s: String) -> String {
-    escape(s, quotes: false)
-}
+public extension String {
+    /// Escapes `&`, `<` and `>`. Text with nothing to escape is returned as is, without a copy.
+    /// - Parameter text: The text to put in HTML.
+    /// - Returns: The escaped text.
+    static func htmlEscaped(_ text: String) -> String {
+        escape(text, quotes: false)
+    }
 
-/// ``esc(_:)`` plus `"`, for use inside an HTML attribute.
-public func escAttr(_ s: String) -> String {
-    escape(s, quotes: true)
+    /// ``htmlEscaped(_:)`` plus `"`, for use inside an HTML attribute.
+    /// - Parameter text: The text to put in an attribute value.
+    /// - Returns: The escaped text.
+    static func htmlAttributeEscaped(_ text: String) -> String {
+        escape(text, quotes: true)
+    }
 }
 
 // One pass over the UTF-8 bytes. The characters escaped are all ASCII, so the runs in between are
