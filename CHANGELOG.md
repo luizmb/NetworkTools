@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **Breaking:** Multipeer's browser and advertiser are `Reader`s of a new `MultipeerWorld`, like `Bonjour`:
+  `multipeerBrowserStream(myselfAsPeer:serviceType:)` is now `Multipeer.browse(myselfAsPeer:serviceType:)` and
+  `multipeerAdvertiserStream(myselfAsPeer:serviceType:discoveryInfo:)` is now
+  `Multipeer.advertise(myselfAsPeer:serviceType:discoveryInfo:)`, both run with `.runReader(.live)`. The world holds the
+  browser and advertiser factories. They no longer hop to `DispatchQueue.main` to start: MultipeerConnectivity only
+  needs the main run loop running, whichever thread starts it, so the hop did nothing; start and stop now both happen
+  on subscription and cancellation (#66).
 - `UDPNIOWorld(group:clock:)` takes the clock that stamps received datagrams. `BonjourWorld.nio(_:)` takes only
   that world and times the querier with the same clock.
 - **Breaking:** minimum platforms are now macOS 14, iOS 17, tvOS 17 and watchOS 10 (custom `SerialExecutor`s need
