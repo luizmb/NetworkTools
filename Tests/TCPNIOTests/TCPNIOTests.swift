@@ -69,7 +69,10 @@ private final class Echo: ChannelInboundHandler, Sendable {
     }
 
     @Test func listeningOnATakenPortFails() async throws {
-        let taken = try await ServerBootstrap(group: group).bind(host: "::", port: 0).get()
+        // Like the listener: IPv6 when the machine has it, IPv4 otherwise (CI runners may have no IPv6).
+        let bootstrap = ServerBootstrap(group: group)
+        let ipv6 = try? await bootstrap.bind(host: "::", port: 0).get()
+        let taken = if let ipv6 { ipv6 } else { try await bootstrap.bind(host: "0.0.0.0", port: 0).get() }
         let port = try #require(taken.localAddress?.port.flatMap(UInt16.init(exactly:)))
         let result = await TCPListener.nio.runReader(TCPNIOWorld(group: group))
             .listen(port)
