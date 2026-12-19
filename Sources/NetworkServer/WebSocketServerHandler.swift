@@ -12,7 +12,8 @@ import WebSocketClient
 /// Runs one WebSocket session on an upgraded channel: whole frames in as messages, the session's
 /// messages out as frames, pings answered and the closing handshake handled.
 ///
-/// `@unchecked Sendable`: `outgoing` is only touched on the channel's event loop.
+/// `@unchecked Sendable`: `outgoing` is only touched on the channel's event loop. Closures that run
+/// elsewhere reach the context through `NIOLoopBound`, which checks they are back on that loop.
 final class WebSocketServerHandler: ChannelInboundHandler, @unchecked Sendable {
     typealias InboundIn = WebSocketFrame
     typealias OutboundOut = WebSocketFrame
@@ -40,18 +41,19 @@ final class WebSocketServerHandler: ChannelInboundHandler, @unchecked Sendable {
 
     func handlerAdded(context: ChannelHandlerContext) {
         let eventLoop = context.eventLoop
+        let boundContext = NIOLoopBound(context, eventLoop: eventLoop)
         outgoing = replies.sink(
             receiveCompletion: { [weak self] _ in
                 eventLoop.execute { [weak self] in
                     guard let self, outgoing != nil else { return }
                     outgoing = nil
-                    close(context, code: .normalClosure)
+                    close(boundContext.value, code: .normalClosure)
                 }
             },
             receiveValue: { [weak self] message in
                 eventLoop.execute { [weak self] in
                     guard let self, outgoing != nil else { return }
-                    context.writeAndFlush(wrapOutboundOut(Self.frame(message)), promise: nil)
+                    boundContext.value.writeAndFlush(wrapOutboundOut(Self.frame(message)), promise: nil)
                 }
             }
         )

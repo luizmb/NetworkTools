@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- `Request.decodeBody(as:)` requires the decoded type to be `Sendable`, like the routing DSL's bodies already do.
 - **Breaking:** NetworkServer's `startServer(host:port:router:webSockets:maximumWebSocketMessageSize:)` is now
   `HTTPServer.start(host:port:router:webSockets:maximumWebSocketMessageSize:)`, where `HTTPServer<Env>` is
   `Reader<Env, Result<Void, Error>>`. The routing DSL (`get`, `post`, `response`, `when`, …) stays as free functions
@@ -53,6 +54,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   socket and clock), `listener`, `host` and `entropy`. `BonjourWorld.nio(_:)` keeps its signature.
 
 ### Fixed
+- NetworkServer builds without Sendable warnings: the HTTP and WebSocket channel handlers reach their
+  `ChannelHandlerContext` from other threads' closures through `NIOLoopBound`, which checks they are back on the
+  channel's event loop.
 - `Bonjour.resolve` on Apple platforms stops its `NetService` as soon as the subscriber cancels, instead of letting it
   run, and keep its run loop busy, until the timeout.
 - `bonjourResolve` on Apple platforms no longer hangs in command-line tools or when called from Swift concurrency

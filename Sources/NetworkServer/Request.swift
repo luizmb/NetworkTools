@@ -40,7 +40,7 @@ public struct Request: Sendable {
     }
 
     /// Decodes the request body using the given factory into the given `Decodable` type.
-    public func decodeBody<T: Decodable>(as _: T.Type = T.self) -> Reader<DataDecoderFactory, Result<T, DecodingError>> {
+    public func decodeBody<T: Decodable & Sendable>(as _: T.Type = T.self) -> Reader<DataDecoderFactory, Result<T, DecodingError>> {
         Reader { factory in factory.dataDecoder(for: T.self).run(body) }
     }
 }
