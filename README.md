@@ -640,7 +640,8 @@ let mock = WebSocketConnection(
 
 Bonjour service **discovery**, **advertising**, and **resolution** — all exposed as ReactiveConcurrency `Publisher` streams. Events carry platform-agnostic value types (`BonjourServiceInfo`, `BonjourConnection`, `ResolvedServiceInfo`), not Apple-specific `NWEndpoint`s.
 
-Browsing, resolving and advertising return `Reader<BonjourWorld, Publisher<…>>`: the effects come in at the
+Browsing, resolving and advertising are `Bonjour.browse`, `Bonjour.resolve` and `Bonjour.listen`. Each returns a
+`Bonjour<Output, Failure>`, a typealias for `Reader<BonjourWorld, Publisher<Output, Failure>>`: the effects come in at the
 application's boundary, with the same function names, arguments and events on every platform. On Linux and Android
 `BonjourWorld` holds the mDNS socket and clock, a TCP listener, the host's name and addresses, and a random number
 generator (see below). On Apple platforms it makes the `NWBrowser`, `NetService` and `NWListener` and says where they
@@ -660,7 +661,7 @@ let bonjour = BonjourWorld.network(.tcp, queue: .main, runLoop: .thread())
 import ReactiveConcurrency
 import BonjourService
 
-for await result in bonjourBrowserStream(serviceType: "_myapp._tcp.").runReader(bonjour).values {
+for await result in Bonjour.browse(serviceType: "_myapp._tcp.").runReader(bonjour).values {
     switch result {
     case .success(.found(let info)):           print("found:", info.name, info.txt ?? [:])
     case .success(.removed(let info)):         print("gone:", info.name)
@@ -672,12 +673,12 @@ for await result in bonjourBrowserStream(serviceType: "_myapp._tcp.").runReader(
 
 ### Advertise
 
-`bonjourListenerStream` opens a TCP listener and advertises it. Port 0 lets the system choose; `.ready(port:)`
+`Bonjour.listen` opens a TCP listener and advertises it. Port 0 lets the system choose; `.ready(port:)`
 reports the real one. `.registered(name:)` carries the name the service got, which differs from `serviceName` after a
 name conflict. When `until` emits, the service is withdrawn: the stream emits `.unregistered` and finishes.
 
 ```swift
-for await result in bonjourListenerStream(
+for await result in Bonjour.listen(
     serviceType: "_myapp._tcp",
     serviceName: "My Device",
     txt: ["version": "1.0"],
@@ -697,7 +698,7 @@ for await result in bonjourListenerStream(
 
 ```swift
 // BonjourServiceInfo (from browse) -> ResolvedServiceInfo (IPs, port, TXT)
-if case let .success(r)? = await bonjourResolve(info).runReader(bonjour).firstResultTask().run() {
+if case let .success(r)? = await Bonjour.resolve(info).runReader(bonjour).firstResultTask().run() {
     print("host:", r.host ?? "?", "ips:", r.ips, "port:", r.port ?? 0)
 }
 ```
@@ -716,9 +717,9 @@ _ = await conn.send(Data("hello".utf8)).firstResultTask().run()
 
 ### Linux and Android
 
-`Network` and `NetService` don't exist off Apple platforms, so there `bonjourBrowserStream` and
-`bonjourResolve` run the pure Swift [`MDNS`](#mdns) querier over a SwiftNIO UDP socket, and
-`bonjourListenerStream` runs a SwiftNIO TCP listener plus the MDNS responder. They emit the same
+`Network` and `NetService` don't exist off Apple platforms, so there `Bonjour.browse` and
+`Bonjour.resolve` run the pure Swift [`MDNS`](#mdns) querier over a SwiftNIO UDP socket, and
+`Bonjour.listen` runs a SwiftNIO TCP listener plus the MDNS responder. They emit the same
 `BonjourBrowseEvent`, `ResolvedServiceInfo` and `BonjourListenEvent` values. There `BonjourWorld` holds every
 effect: `mdns` (the UDP socket and clock), `listener` (a `TCPListener`), `host` (the host name and addresses to
 advertise, read when a listener starts) and `entropy` (the random number generator for the first probe's delay).
@@ -733,9 +734,9 @@ import UDPNIO
 let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
 let world = BonjourWorld.nio(UDPNIOWorld(group: group, clock: ContinuousClock()))
 
-for await result in bonjourBrowserStream(serviceType: "_airplay._tcp.").runReader(world).values {
+for await result in Bonjour.browse(serviceType: "_airplay._tcp.").runReader(world).values {
     if case let .success(.found(info)) = result {
-        let resolved = await bonjourResolve(info, timeout: 5).runReader(world).firstResultTask().run()
+        let resolved = await Bonjour.resolve(info, timeout: 5).runReader(world).firstResultTask().run()
         print(info.name, resolved as Any)
     }
 }

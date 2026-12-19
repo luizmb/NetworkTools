@@ -73,7 +73,7 @@ public extension BonjourWorld {
     /// ```swift
     /// let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
     /// let world = BonjourWorld.nio(UDPNIOWorld(group: group, clock: ContinuousClock()))
-    /// bonjourBrowserStream(serviceType: "_airplay._tcp").runReader(world)
+    /// Bonjour.browse(serviceType: "_airplay._tcp").runReader(world)
     /// ```
     /// - Parameter udp: The event loop group sockets run on, and the clock that both stamps
     ///   datagrams and times the mDNS querier and responder.

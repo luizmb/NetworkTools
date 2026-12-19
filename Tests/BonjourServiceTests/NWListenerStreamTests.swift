@@ -13,7 +13,7 @@ import Testing
     @Test func listensRegistersAndWithdrawsOnStop() async {
         let (stopSignal, stop) = AsyncStream<Void>.makeStream()
         let world = BonjourWorld.network(.tcp, queue: DispatchQueue(label: "bonjour-test"), runLoop: .main)
-        let labels = await bonjourListenerStream(
+        let labels = await Bonjour.listen(
             serviceType: "_ntlistenertest._tcp",
             serviceName: "NetworkTools listener test",
             txt: ["v": "1"],

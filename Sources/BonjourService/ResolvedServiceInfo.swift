@@ -5,15 +5,15 @@ import Foundation
 
 /// The concrete address information for a resolved Bonjour service.
 ///
-/// Obtained by running ``bonjourResolve(_:timeout:)`` after discovering a
-/// service via ``bonjourBrowserStream(serviceType:domain:)``. `ResolvedServiceInfo` gives you the
+/// Obtained by running `Bonjour.resolve(_:timeout:)` after discovering a
+/// service via `Bonjour.browse(serviceType:domain:)`. `ResolvedServiceInfo` gives you the
 /// hostname, IP addresses, and port needed to open a WebSocket or other connection.
 ///
 /// ```swift
 /// // Discover → resolve → connect
-/// for await result in bonjourBrowserStream(serviceType: "_myapp._tcp.").runReader(bonjour).values {
+/// for await result in Bonjour.browse(serviceType: "_myapp._tcp.").runReader(bonjour).values {
 ///     guard case .success(.found(let info)) = result else { continue }
-///     let resolved = try await bonjourResolve(info).runReader(bonjour).firstResultTask().run()?.get()
+///     let resolved = try await Bonjour.resolve(info).runReader(bonjour).firstResultTask().run()?.get()
 ///     let url = resolved.webSocketURL()!
 ///     let conn = await URLSession.shared.webSocketConnection(with: url).run()
 ///     _ = await conn.send(.text("hello")).run()

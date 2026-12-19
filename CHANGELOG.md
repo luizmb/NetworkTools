@@ -20,8 +20,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `network(_:queue:runLoop:)`, and `bonjourBrowserStream(browser:)` is removed: a custom browser comes from
   `BonjourWorld(browser:browserQueue:resolver:resolverRunLoop:)`.
 
-- **Breaking:** `bonjourListenerStream(serviceType:serviceName:port:txt:until:)` is one contract on every platform:
-  it returns `Reader<BonjourWorld, Publisher<BonjourListenEvent, BonjourListenError>>`, takes the port as `UInt16`
+- **Breaking:** the Bonjour entry points are static functions on `Bonjour<Output, Failure>`, a typealias for
+  `Reader<BonjourWorld, Publisher<Output, Failure>>`, instead of free functions: `Bonjour.browse(serviceType:domain:)`
+  (was `bonjourBrowserStream`), `Bonjour.resolve(_:timeout:)` (was `bonjourResolve`) and
+  `Bonjour.listen(serviceType:serviceName:port:txt:until:)` (was `bonjourListenerStream`). Namespacing keeps them
+  from clashing with same-named functions in other modules.
+- **Breaking:** `Bonjour.listen(serviceType:serviceName:port:txt:until:)` is one contract on every platform:
+  it returns `Bonjour<BonjourListenEvent, BonjourListenError>`, takes the port as `UInt16`
   (0 for any), the TXT record as `[String: String]`, and an `until:` publisher that withdraws the service (the stream
   then emits `.unregistered` and finishes). On Apple platforms the listener and its queue come from `BonjourWorld`
   (`listener:` / `listenerQueue:`, set by `network(_:queue:runLoop:)`), so `params:` and
@@ -38,7 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   running instead of on the calling thread's, which never ran.
 
 ### Added
-- Bonjour advertising on Linux and Android: `bonjourListenerStream` listens with a SwiftNIO TCP listener and
+- Bonjour advertising on Linux and Android: `Bonjour.listen` listens with a SwiftNIO TCP listener and
   advertises with the MDNS responder, with the host name, addresses and probe-delay randomness injected through
   `BonjourWorld` (`host`, `entropy`).
 - `TCPListener` (`TCP`) and `TCPListener.nio` (`TCPNIO`): accepting TCP connections as a value, reporting

@@ -78,7 +78,7 @@ private func label(_ event: BonjourListenEvent) -> String {
             entropy: .just(AnyRandomNumberGenerator(SplitMix64(seed: 1)))
         )
 
-        let labels = await bonjourListenerStream(
+        let labels = await Bonjour.listen(
             serviceType: "_myapp._tcp",
             serviceName: "Kitchen",
             txt: ["v": "1"],

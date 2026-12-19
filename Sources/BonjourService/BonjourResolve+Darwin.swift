@@ -6,56 +6,58 @@ import Foundation
 import FP
 import ReactiveConcurrency
 
-/// Resolves a ``BonjourServiceInfo`` to its concrete host, port, and IP addresses.
-///
-/// Uses `NetService` internally — the only platform API that resolves a Bonjour
-/// service name to IP addresses without opening a full connection. The public API
-/// is clean and platform-agnostic; the `NetService` usage is an implementation detail.
-///
-/// - Parameters:
-///   - service: The service to resolve, typically from a ``bonjourBrowserStream(serviceType:domain:)`` event.
-///   - timeout: Maximum time (seconds) to wait for resolution. Defaults to 5 s.
-/// - Returns: Once run with a ``BonjourWorld``, a one-shot publisher of the ``ResolvedServiceInfo``
-///   or an error. On subscription, the `NetService` is made by ``BonjourWorld/resolver`` and
-///   scheduled on ``BonjourWorld/resolverRunLoop``, which must be running.
-///
-/// ## Usage
-///
-/// ```swift
-/// // Discover a service, resolve its address, then connect via WebSocket
-/// for await result in bonjourBrowserStream(serviceType: "_myapp._tcp.").runReader(bonjour).values {
-///     guard case .success(.found(let info)) = result else { continue }
-///
-///     switch await bonjourResolve(info, timeout: 5).runReader(bonjour).firstResultTask().run() {
-///     case .success(let resolved)?:
-///         print("host:", resolved.host ?? "?")
-///         print("port:", resolved.port ?? 0)
-///         print("IPs:", resolved.ips)
-///         if let url = resolved.webSocketURL() {
-///             let conn = await URLSession.shared.webSocketConnection(with: url).run()
-///             _ = await conn.send(.text("hello")).run()
-///         }
-///     case .failure(let err)?:
-///         print("resolve failed:", err)
-///     case nil:
-///         break
-///     }
-/// }
-/// ```
-public func bonjourResolve(
-    _ service: BonjourServiceInfo,
-    timeout: TimeInterval = 5
-) -> Reader<BonjourWorld, Publisher<ResolvedServiceInfo, Error>> {
-    Reader { world in
-        Publisher.future {
-            await resolve(service, timeout: timeout, resolver: world.resolver, on: world.resolverRunLoop)
+public extension Bonjour<ResolvedServiceInfo, Error> {
+    /// Resolves a ``BonjourServiceInfo`` to its concrete host, port, and IP addresses.
+    ///
+    /// Uses `NetService` internally — the only platform API that resolves a Bonjour
+    /// service name to IP addresses without opening a full connection. The public API
+    /// is clean and platform-agnostic; the `NetService` usage is an implementation detail.
+    ///
+    /// - Parameters:
+    ///   - service: The service to resolve, typically from a `Bonjour.browse(serviceType:domain:)` event.
+    ///   - timeout: Maximum time (seconds) to wait for resolution. Defaults to 5 s.
+    /// - Returns: Once run with a ``BonjourWorld``, a one-shot publisher of the ``ResolvedServiceInfo``
+    ///   or an error. On subscription, the `NetService` is made by ``BonjourWorld/resolver`` and
+    ///   scheduled on ``BonjourWorld/resolverRunLoop``, which must be running.
+    ///
+    /// ## Usage
+    ///
+    /// ```swift
+    /// // Discover a service, resolve its address, then connect via WebSocket
+    /// for await result in Bonjour.browse(serviceType: "_myapp._tcp.").runReader(bonjour).values {
+    ///     guard case .success(.found(let info)) = result else { continue }
+    ///
+    ///     switch await Bonjour.resolve(info, timeout: 5).runReader(bonjour).firstResultTask().run() {
+    ///     case .success(let resolved)?:
+    ///         print("host:", resolved.host ?? "?")
+    ///         print("port:", resolved.port ?? 0)
+    ///         print("IPs:", resolved.ips)
+    ///         if let url = resolved.webSocketURL() {
+    ///             let conn = await URLSession.shared.webSocketConnection(with: url).run()
+    ///             _ = await conn.send(.text("hello")).run()
+    ///         }
+    ///     case .failure(let err)?:
+    ///         print("resolve failed:", err)
+    ///     case nil:
+    ///         break
+    ///     }
+    /// }
+    /// ```
+    static func resolve(
+        _ service: BonjourServiceInfo,
+        timeout: TimeInterval = 5
+    ) -> Bonjour<ResolvedServiceInfo, Error> {
+        Reader { world in
+            Publisher.future {
+                await resolveService(service, timeout: timeout, resolver: world.resolver, on: world.resolverRunLoop)
+            }
         }
     }
 }
 
 /// Starts the resolve isolated to `runLoop`, so `NetService` is scheduled on its run loop, which
 /// runs, never on a Swift Concurrency thread's, which doesn't.
-private func resolve(
+private func resolveService(
     _ service: BonjourServiceInfo,
     timeout: TimeInterval,
     resolver: @Sendable (BonjourServiceInfo) -> NetService,
@@ -72,7 +74,7 @@ private func resolve(
 
 // MARK: - Error
 
-/// Errors specific to ``bonjourResolve(_:timeout:)``.
+/// Errors specific to `Bonjour.resolve(_:timeout:)`.
 public enum BonjourResolveError: Error {
     /// Resolution failed; `errorDict` contains `NSNetServicesErrorDomain` and
     /// `NSNetServicesErrorCode` keys matching `NSNetServicesError` constants.

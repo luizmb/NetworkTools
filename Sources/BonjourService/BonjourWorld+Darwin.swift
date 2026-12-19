@@ -6,8 +6,8 @@ import Foundation
 
 /// The effects Bonjour needs on Apple platforms, supplied at the application's boundary through
 /// `Reader`: how browsers, resolvers and listeners are made, and where they run.
-/// ``bonjourBrowserStream(serviceType:domain:)``, ``bonjourResolve(_:timeout:)`` and
-/// ``bonjourListenerStream(serviceType:serviceName:port:txt:until:)`` have no effect of their own,
+/// `Bonjour.browse(serviceType:domain:)`, `Bonjour.resolve(_:timeout:)` and
+/// `Bonjour.listen(serviceType:serviceName:port:txt:until:)` have no effect of their own,
 /// so tests and apps choose all of them here.
 ///
 /// ```swift
@@ -16,7 +16,7 @@ import Foundation
 /// // A command-line tool: its async main doesn't run the main run loop, so give resolves a thread.
 /// let bonjour = BonjourWorld.network(.tcp, queue: .main, runLoop: .thread())
 ///
-/// bonjourBrowserStream(serviceType: "_airplay._tcp.").runReader(bonjour)
+/// Bonjour.browse(serviceType: "_airplay._tcp.").runReader(bonjour)
 /// ```
 public struct BonjourWorld: Sendable {
     /// Creates the browser for a service type and domain (`nil` for the default domains).
@@ -30,7 +30,7 @@ public struct BonjourWorld: Sendable {
     public let resolverRunLoop: RunLoopActor
 
     /// Creates the TCP listener for a port (0 for any). Its service and handlers are set by
-    /// ``bonjourListenerStream(serviceType:serviceName:port:txt:until:)``.
+    /// `Bonjour.listen(serviceType:serviceName:port:txt:until:)`.
     public let listener: @Sendable (_ port: UInt16) -> Result<NWListener, Error>
     /// The queue listeners, and the connections they accept, run on and report on.
     public let listenerQueue: DispatchQueue

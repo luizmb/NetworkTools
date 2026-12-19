@@ -2,7 +2,7 @@
 
 import Foundation
 
-/// What ``bonjourListenerStream(serviceType:serviceName:port:txt:until:)`` reports, the same on
+/// What `Bonjour.listen(serviceType:serviceName:port:txt:until:)` reports, the same on
 /// every platform.
 ///
 /// ```swift
@@ -25,7 +25,7 @@ public enum BonjourListenEvent: Sendable {
     case unregistered
 }
 
-/// Why ``bonjourListenerStream(serviceType:serviceName:port:txt:until:)`` failed.
+/// Why `Bonjour.listen(serviceType:serviceName:port:txt:until:)` failed.
 public enum BonjourListenError: Error {
     /// Local network access was denied by the OS or user.
     case permissionDenied

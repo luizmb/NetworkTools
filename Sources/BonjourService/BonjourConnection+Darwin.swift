@@ -11,7 +11,7 @@ import ReactiveConcurrency
 extension NWConnection {
     /// Starts this connection and wraps it as a ``BonjourConnection``.
     ///
-    /// Called by `bonjourListenerStream` for every inbound connection;
+    /// Called by `Bonjour.listen` for every inbound connection;
     /// you should not normally need to call this directly.
     /// Starts the accepted connection on `queue` and wraps it. Called by the listener, inside its own
     /// effect, so the start happens only while someone listens.

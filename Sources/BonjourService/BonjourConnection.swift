@@ -4,7 +4,7 @@ import Foundation
 import FP
 import ReactiveConcurrency
 
-/// A TCP connection accepted by ``bonjourListenerStream(serviceType:serviceName:port:txt:until:)``,
+/// A TCP connection accepted by `Bonjour.listen(serviceType:serviceName:port:txt:until:)`,
 /// the same value on every platform.
 ///
 /// It is a plain value of three operations, like `TCPConnection`: nothing in it holds state, and

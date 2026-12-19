@@ -6,31 +6,33 @@ import FP
 @preconcurrency import Network
 import ReactiveConcurrency
 
-/// Browses for Bonjour services with `NWBrowser` (Apple platforms).
-///
-/// A fresh browser, made by ``BonjourWorld/browser``, is started on each subscription; browsing
-/// stops when the subscription terminates. Emissions are `BonjourBrowseEvent`; a failure completes
-/// the stream. Events carry ``BonjourServiceInfo`` values (name, type, domain, TXT record) rather
-/// than Apple-specific `NWEndpoint` types, so results can be processed on any platform.
-///
-/// ```swift
-/// bonjourBrowserStream(serviceType: "_airplay._tcp.").runReader(bonjour)
-/// ```
-/// - Parameters:
-///   - serviceType: E.g. `"_airplay._tcp."`.
-///   - domain: The domain; `nil` for the default domains.
-/// - Returns: The browse events, once run with a ``BonjourWorld``.
-public func bonjourBrowserStream(
-    serviceType: String,
-    domain: String? = nil
-) -> Reader<BonjourWorld, Publisher<BonjourBrowseEvent, Error>> {
-    Reader { world in
-        browse(on: world.browserQueue) { world.browser(serviceType, domain) }
+public extension Bonjour<BonjourBrowseEvent, Error> {
+    /// Browses for Bonjour services with `NWBrowser` (Apple platforms).
+    ///
+    /// A fresh browser, made by ``BonjourWorld/browser``, is started on each subscription; browsing
+    /// stops when the subscription terminates. Emissions are `BonjourBrowseEvent`; a failure completes
+    /// the stream. Events carry ``BonjourServiceInfo`` values (name, type, domain, TXT record) rather
+    /// than Apple-specific `NWEndpoint` types, so results can be processed on any platform.
+    ///
+    /// ```swift
+    /// Bonjour.browse(serviceType: "_airplay._tcp.").runReader(bonjour)
+    /// ```
+    /// - Parameters:
+    ///   - serviceType: E.g. `"_airplay._tcp."`.
+    ///   - domain: The domain; `nil` for the default domains.
+    /// - Returns: The browse events, once run with a ``BonjourWorld``.
+    static func browse(
+        serviceType: String,
+        domain: String? = nil
+    ) -> Bonjour<BonjourBrowseEvent, Error> {
+        Reader { world in
+            runBrowser(on: world.browserQueue) { world.browser(serviceType, domain) }
+        }
     }
 }
 
 /// Runs a browser made on subscription, on `queue`. All its state and results-changed handlers are replaced.
-private func browse(
+private func runBrowser(
     on queue: DispatchQueue,
     _ makeBrowser: @escaping @Sendable () -> NWBrowser
 ) -> Publisher<BonjourBrowseEvent, Error> {
