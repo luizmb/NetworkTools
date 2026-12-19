@@ -40,6 +40,70 @@ public extension TCPTransport {
     }
 }
 
+public extension TCPListener {
+    /// A SwiftNIO listener on the world's event loop group. It binds the IPv6 wildcard (which also takes
+    /// IPv4 on Linux and Apple platforms) and falls back to the IPv4 wildcard where IPv6 is off.
+    ///
+    /// ```swift
+    /// let listener = TCPListener.nio.runReader(TCPNIOWorld(group: group))
+    /// ```
+    static var nio: Reader<TCPNIOWorld, TCPListener> {
+        Reader { world in
+            TCPListener { port in
+                Publisher<TCPListening, TCPError> { continuation async throws(TCPError) in
+                    let (accepted, sink) = AsyncStream<TCPAccepted>.makeStream()
+                    switch await bind(port, group: world.group, accepting: sink) {
+                    case let .failure(error):
+                        continuation.fail(error)
+                    case let .success(server):
+                        server.closeFuture.whenComplete { _ in sink.finish() }
+                        continuation.yield(TCPListening(
+                            port: server.localAddress?.port.flatMap(UInt16.init(exactly:)) ?? port,
+                            accepted: Publisher { connections async throws(TCPError) in
+                                for await connection in accepted {
+                                    connections.yield(connection)
+                                }
+                            }
+                        ))
+                        await continuation.suspendUntilCancelled()
+                        server.close(promise: nil)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private func bind(
+    _ port: UInt16,
+    group: any EventLoopGroup,
+    accepting sink: AsyncStream<TCPAccepted>.Continuation
+) async -> Result<any Channel, TCPError> {
+    let bootstrap = ServerBootstrap(group: group)
+        .serverChannelOption(ChannelOptions.socketOption(.so_reuseaddr), value: 1)
+        .childChannelOption(ChannelOptions.tcpOption(.tcp_nodelay), value: 1)
+        .childChannelInitializer { channel in
+            let (inbound, bytes) = AsyncStream<Result<[UInt8], TCPError>>.makeStream()
+            return channel.eventLoop.makeCompletedFuture {
+                try channel.pipeline.syncOperations.addHandler(InboundBytes(bytes))
+                sink.yield(TCPAccepted(connection: tcpConnection(channel, inbound: inbound), remote: endpoint(channel.remoteAddress)))
+            }
+        }
+    do {
+        return try await .success(bootstrap.bind(host: "::", port: Int(port)).get())
+    } catch {
+        do {
+            return try await .success(bootstrap.bind(host: "0.0.0.0", port: Int(port)).get())
+        } catch {
+            return .failure(.listenFailed(String(describing: error)))
+        }
+    }
+}
+
+private func endpoint(_ address: SocketAddress?) -> TCPEndpoint {
+    TCPEndpoint(host: address?.ipAddress ?? "", port: address?.port.flatMap(UInt16.init(exactly:)) ?? 0)
+}
+
 private func openConnection(_ endpoint: TCPEndpoint, group: any EventLoopGroup) async -> Result<TCPConnection, TCPError> {
     let (inbound, sink) = AsyncStream<Result<[UInt8], TCPError>>.makeStream()
     let bootstrap = ClientBootstrap(group: group)

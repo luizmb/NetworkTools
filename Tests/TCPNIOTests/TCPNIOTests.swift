@@ -45,6 +45,40 @@ private final class Echo: ChannelInboundHandler, Sendable {
         try await server.close()
     }
 
+    @Test func aListenerReportsItsPortAndEchoesAClient() async throws {
+        let world = TCPNIOWorld(group: group)
+        let connect = TCPTransport.nio.runReader(world).connect
+        let result = await TCPListener.nio.runReader(world)
+            .listen(0)
+            .flatMap { listening -> Publisher<[UInt8], TCPError> in
+                let echo = listening.accepted.flatMap { accepted in
+                    accepted.connection.receive.flatMap { bytes in
+                        accepted.connection.send(bytes).flatMap { _ in Publisher<[UInt8], TCPError>.empty() }
+                    }
+                }
+                let client = connect(TCPEndpoint(host: "127.0.0.1", port: listening.port)).flatMap { client in
+                    client.receive.merge(with: client.send([7, 8, 9]).flatMap { _ in Publisher<[UInt8], TCPError>.empty() })
+                }
+                return echo.merge(with: client)
+            }
+            .scan([UInt8]()) { $0 + $1 }
+            .first { $0.count >= 3 }
+            .firstResultTask()
+            .run()
+        #expect(try result?.get() == [7, 8, 9])
+    }
+
+    @Test func listeningOnATakenPortFails() async throws {
+        let taken = try await ServerBootstrap(group: group).bind(host: "::", port: 0).get()
+        let port = try #require(taken.localAddress?.port.flatMap(UInt16.init(exactly:)))
+        let result = await TCPListener.nio.runReader(TCPNIOWorld(group: group))
+            .listen(port)
+            .firstResultTask()
+            .run()
+        #expect(result.map { if case .failure(.listenFailed) = $0 { true } else { false } } == true)
+        try await taken.close()
+    }
+
     @Test func connectingWhereNothingListensFails() async {
         let result = await TCPTransport.nio.runReader(TCPNIOWorld(group: group))
             .connect(TCPEndpoint(host: "127.0.0.1", port: 1))

@@ -11,9 +11,11 @@ import ReactiveConcurrency
 extension NWConnection {
     /// Starts this connection and wraps it as a ``BonjourConnection``.
     ///
-    /// Called automatically by ``bonjourListenerStream`` for every inbound connection;
+    /// Called by `bonjourListenerStream` for every inbound connection;
     /// you should not normally need to call this directly.
-    func asBonjourConnection(startOn queue: DispatchQueue = .main) -> BonjourConnection {
+    /// Starts the accepted connection on `queue` and wraps it. Called by the listener, inside its own
+    /// effect, so the start happens only while someone listens.
+    func asBonjourConnection(startOn queue: DispatchQueue) -> BonjourConnection {
         start(queue: queue)
         let box = NWConnectionBox(self)
         return BonjourConnection(
@@ -32,7 +34,12 @@ extension NWConnection {
                     }
                 }
             },
-            cancel: { box.connection.cancel() }
+            close: {
+                Publisher<Void, Never> { continuation async throws(Never) in
+                    box.connection.cancel()
+                    continuation.yield(())
+                }
+            }
         )
     }
 }

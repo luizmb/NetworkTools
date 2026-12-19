@@ -9,28 +9,6 @@ import ReactiveConcurrency
 import UDP
 import UDPNIO
 
-/// The effects Bonjour needs on Linux and Android: the mDNS session's UDP transport and clock.
-/// Apple platforms have their own `BonjourWorld` (browser and resolver factories); the
-/// functions that take it have the same names and shapes on every platform.
-public typealias BonjourWorld = MDNSWorld
-
-public extension MDNSWorld {
-    /// The world over SwiftNIO UDP and a real clock, for ``bonjourBrowserStream(serviceType:domain:configuration:)``
-    /// and ``bonjourResolve(_:timeout:configuration:)`` on Linux and Android.
-    ///
-    /// ```swift
-    /// let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
-    /// let world = BonjourWorld.nio(UDPNIOWorld(group: group, clock: ContinuousClock()))
-    /// bonjourBrowserStream(serviceType: "_airplay._tcp").runReader(world)
-    /// ```
-    /// - Parameter udp: The event loop group the socket runs on, and the clock that both stamps
-    ///   datagrams and times the querier.
-    /// - Returns: The world.
-    static func nio(_ udp: UDPNIOWorld) -> MDNSWorld {
-        MDNSWorld(transport: UDPTransport.nio.runReader(udp), clock: udp.clock)
-    }
-}
-
 /// Browses for Bonjour services with the library's mDNS querier (Linux and Android).
 ///
 /// Same events as the Network.framework version on Apple platforms: `.found` when an instance's
@@ -56,6 +34,7 @@ public func bonjourBrowserStream(
         BonjourServiceInfo(name: instance.instanceName, type: type.description, domain: domainName.description, txt: instance.txt)
     }
     return MDNS.browse(serviceType: DNSName(labels: type.labels + domainName.labels), configuration: configuration)
+        .contramapEnvironment(\BonjourWorld.mdns)
         .map { session in
             session
                 .compactMap { $0.right }
@@ -83,6 +62,7 @@ public func bonjourResolve(
 ) -> Reader<BonjourWorld, Publisher<ResolvedServiceInfo, Error>> {
     let instance = DNSName(labels: [service.name] + DNSName(service.type).labels + DNSName(service.domain).labels)
     return MDNS.resolve(instance: instance, timeout: .milliseconds(Int64(timeout * 1_000)), configuration: configuration)
+        .contramapEnvironment(\BonjourWorld.mdns)
         .map { session in
             session
                 .map { resolved in

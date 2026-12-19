@@ -640,11 +640,12 @@ let mock = WebSocketConnection(
 
 Bonjour service **discovery**, **advertising**, and **resolution** — all exposed as ReactiveConcurrency `Publisher` streams. Events carry platform-agnostic value types (`BonjourServiceInfo`, `BonjourConnection`, `ResolvedServiceInfo`), not Apple-specific `NWEndpoint`s.
 
-Browsing and resolving return `Reader<BonjourWorld, Publisher<…>>`: the effects come in at the application's
-boundary, with the same function names and shapes on every platform. On Linux and Android `BonjourWorld` is the
-mDNS session's UDP socket and clock (see below). On Apple platforms it makes the `NWBrowser` and `NetService` and
-says where they run: the browser's `DispatchQueue`, and a run loop that is running for `NetService`, which reports
-only on one. Build it once, at the application's boundary:
+Browsing, resolving and advertising return `Reader<BonjourWorld, Publisher<…>>`: the effects come in at the
+application's boundary, with the same function names, arguments and events on every platform. On Linux and Android
+`BonjourWorld` holds the mDNS socket and clock, a TCP listener, the host's name and addresses, and a random number
+generator (see below). On Apple platforms it makes the `NWBrowser`, `NetService` and `NWListener` and says where they
+run: a `DispatchQueue` for browsers and listeners, and a run loop that is running for `NetService`, which reports only
+on one. Build it once, at the application's boundary:
 
 ```swift
 // An app: its main queue and main run loop are running.
@@ -671,19 +672,26 @@ for await result in bonjourBrowserStream(serviceType: "_myapp._tcp.").runReader(
 
 ### Advertise
 
+`bonjourListenerStream` opens a TCP listener and advertises it. Port 0 lets the system choose; `.ready(port:)`
+reports the real one. `.registered(name:)` carries the name the service got, which differs from `serviceName` after a
+name conflict. When `until` emits, the service is withdrawn: the stream emits `.unregistered` and finishes.
+
 ```swift
-for await result in bonjourListenerStream(serviceType: "_myapp._tcp.", serviceName: "My Device").values {
+for await result in bonjourListenerStream(
+    serviceType: "_myapp._tcp",
+    serviceName: "My Device",
+    txt: ["version": "1.0"],
+    until: quit
+).runReader(bonjour).values {
     switch result {
-    case .success(.ready(let port)):         print("advertising on port", port ?? 0)
-    case .success(.newConnection(let conn)): handleIncomingConnection(conn)   // already started
-    case .success(.registered):              print("registered")
-    case .failure(let err):                  print("error:", err)
-    default: break
+    case let .success(.ready(port)):         print("listening on port", port ?? 0)
+    case let .success(.registered(name)):    print("advertised as", name)
+    case let .success(.newConnection(conn)): handleIncomingConnection(conn)
+    case .success(.unregistered):            print("withdrawn")
+    case let .failure(err):                  print("error:", err)
     }
 }
 ```
-
-With TXT record metadata, pass a `txtRecord: NWTXTRecord` (e.g. `txt["version"] = "1.0"`).
 
 ### Resolve a discovered service
 
@@ -696,7 +704,8 @@ if case let .success(r)? = await bonjourResolve(info).runReader(bonjour).firstRe
 
 ### Connections
 
-An accepted `BonjourConnection` exposes `receive` / `send` as publishers:
+An accepted `BonjourConnection` is a value of three publishers. The connection closes when the `receive`
+subscription ends, or when `close()`'s publisher runs:
 
 ```swift
 for await chunk in conn.receive.values {
@@ -708,10 +717,13 @@ _ = await conn.send(Data("hello".utf8)).firstResultTask().run()
 ### Linux and Android
 
 `Network` and `NetService` don't exist off Apple platforms, so there `bonjourBrowserStream` and
-`bonjourResolve` run the pure Swift [`MDNS`](#mdns) querier over a SwiftNIO UDP socket. They emit
-the same `BonjourBrowseEvent` and `ResolvedServiceInfo` values. There `BonjourWorld` is the UDP socket
-and the clock (`MDNSWorld`); the query timing is a plain `configuration:` argument with an RFC 6762
-default:
+`bonjourResolve` run the pure Swift [`MDNS`](#mdns) querier over a SwiftNIO UDP socket, and
+`bonjourListenerStream` runs a SwiftNIO TCP listener plus the MDNS responder. They emit the same
+`BonjourBrowseEvent`, `ResolvedServiceInfo` and `BonjourListenEvent` values. There `BonjourWorld` holds every
+effect: `mdns` (the UDP socket and clock), `listener` (a `TCPListener`), `host` (the host name and addresses to
+advertise, read when a listener starts) and `entropy` (the random number generator for the first probe's delay).
+`BonjourWorld.nio(_:)` builds all of them; tests swap any one. The query and responder timing is a plain
+`configuration:` argument with an RFC 6762 default:
 
 ```swift
 import BonjourService
@@ -734,8 +746,11 @@ for await result in bonjourBrowserStream(serviceType: "_airplay._tcp.").runReade
   expired record.
 - Resolving reads SRV, TXT, A and AAAA, including records sent in a response's additional section.
   Link-local IPv6 addresses (`fe80::`) are left out of `ips`, since they need an interface name.
+- Advertising probes the host and service names, renames on a conflict (`Kitchen (2)`), announces, answers
+  queries, and sends goodbye packets when `until` emits. Cancelling the subscription instead stops at once,
+  without goodbyes: other hosts drop the records when they expire.
 - It uses IPv4 multicast (224.0.0.251:5353), shared with any other responder on the machine
-  (Avahi included). IPv6 multicast and advertising are not there yet.
+  (Avahi included). IPv6 multicast is not there yet.
 - Packets that don't decode, or queries that fail to send, don't stop a browse. `MDNS.browse`
   reports them as `MDNSDiagnostic` values; `BonjourBrowseEvent` has no case for them, so this layer
   drops them.
