@@ -10,26 +10,37 @@ import FP
 @preconcurrency import MultipeerConnectivity
 import ReactiveConcurrency
 
-/// A ReactiveConcurrency `Publisher` wrapping `MCNearbyServiceAdvertiser`.
-///
-/// A fresh advertiser is created on each subscription; advertising stops when the subscription
-/// terminates. Emissions are `MultipeerAdvertiserEvent`; a `.failure` is sent if the advertiser
-/// fails to start, followed by stream completion.
-public func multipeerAdvertiserStream(
-    myselfAsPeer: MCPeerID,
-    serviceType: String,
-    discoveryInfo: [String: String]? = nil
-) -> Publisher<MultipeerAdvertiserEvent, Error> {
-    Publisher { continuation in
-        let delegate = MultipeerAdvertiserStreamDelegate(
-            continuation: continuation,
-            peer: myselfAsPeer,
-            serviceType: serviceType,
-            discoveryInfo: discoveryInfo
-        )
-        delegate.start()
-        await continuation.suspendUntilCancelled()
-        delegate.stop()
+public extension Multipeer<MultipeerAdvertiserEvent, Error> {
+    /// Advertises this peer under `serviceType`.
+    ///
+    /// A fresh advertiser, made by ``MultipeerWorld/advertiser``, starts on each subscription; advertising
+    /// stops when the subscription ends. A failure to start fails the stream. Invitations arrive only
+    /// while the main run loop runs (see ``MultipeerWorld``).
+    ///
+    /// ```swift
+    /// Multipeer.advertise(myselfAsPeer: me, serviceType: "myapp").runReader(.live)
+    /// ```
+    /// - Parameters:
+    ///   - myselfAsPeer: This device's peer.
+    ///   - serviceType: The service type, 1–15 lowercase ASCII letters, digits and hyphens.
+    ///   - discoveryInfo: Key-value pairs browsers see; `nil` for none.
+    /// - Returns: The advertiser events, once run with a ``MultipeerWorld``.
+    static func advertise(
+        myselfAsPeer: MCPeerID,
+        serviceType: String,
+        discoveryInfo: [String: String]? = nil
+    ) -> Multipeer<MultipeerAdvertiserEvent, Error> {
+        Reader { world in
+            Publisher { continuation in
+                let delegate = MultipeerAdvertiserStreamDelegate(
+                    continuation: continuation,
+                    advertiser: world.advertiser(myselfAsPeer, serviceType, discoveryInfo)
+                )
+                delegate.start()
+                await continuation.suspendUntilCancelled()
+                delegate.stop()
+            }
+        }
     }
 }
 
@@ -37,22 +48,15 @@ private final class MultipeerAdvertiserStreamDelegate: NSObject, MCNearbyService
     private let continuation: Publisher<MultipeerAdvertiserEvent, Error>.Continuation
     private let advertiser: MCNearbyServiceAdvertiser
 
-    init(
-        continuation: Publisher<MultipeerAdvertiserEvent, Error>.Continuation,
-        peer: MCPeerID,
-        serviceType: String,
-        discoveryInfo: [String: String]?
-    ) {
+    init(continuation: Publisher<MultipeerAdvertiserEvent, Error>.Continuation, advertiser: MCNearbyServiceAdvertiser) {
         self.continuation = continuation
-        advertiser = MCNearbyServiceAdvertiser(peer: peer, discoveryInfo: discoveryInfo, serviceType: serviceType)
+        self.advertiser = advertiser
         super.init()
         advertiser.delegate = self
     }
 
     func start() {
-        DispatchQueue.main.async { [advertiser] in
-            advertiser.startAdvertisingPeer()
-        }
+        advertiser.startAdvertisingPeer()
     }
 
     func stop() {

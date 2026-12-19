@@ -10,24 +10,32 @@ import FP
 @preconcurrency import MultipeerConnectivity
 import ReactiveConcurrency
 
-/// A ReactiveConcurrency `Publisher` wrapping `MCNearbyServiceBrowser`.
-///
-/// A fresh browser is created on each subscription; browsing stops when the subscription
-/// terminates. Emissions are `MultipeerBrowserEvent`; a `.failure` is sent if the browser
-/// fails to start, followed by stream completion.
-public func multipeerBrowserStream(
-    myselfAsPeer: MCPeerID,
-    serviceType: String
-) -> Publisher<MultipeerBrowserEvent, Error> {
-    Publisher { continuation in
-        let delegate = MultipeerBrowserStreamDelegate(
-            continuation: continuation,
-            peer: myselfAsPeer,
-            serviceType: serviceType
-        )
-        delegate.start()
-        await continuation.suspendUntilCancelled()
-        delegate.stop()
+public extension Multipeer<MultipeerBrowserEvent, Error> {
+    /// Browses for peers advertising `serviceType`.
+    ///
+    /// A fresh browser, made by ``MultipeerWorld/browser``, starts on each subscription; browsing stops
+    /// when the subscription ends. A failure to start fails the stream. Peers are found only while the
+    /// main run loop runs (see ``MultipeerWorld``).
+    ///
+    /// ```swift
+    /// Multipeer.browse(myselfAsPeer: me, serviceType: "myapp").runReader(.live)
+    /// ```
+    /// - Parameters:
+    ///   - myselfAsPeer: This device's peer.
+    ///   - serviceType: The service type, 1–15 lowercase ASCII letters, digits and hyphens.
+    /// - Returns: The browse events, once run with a ``MultipeerWorld``.
+    static func browse(myselfAsPeer: MCPeerID, serviceType: String) -> Multipeer<MultipeerBrowserEvent, Error> {
+        Reader { world in
+            Publisher { continuation in
+                let delegate = MultipeerBrowserStreamDelegate(
+                    continuation: continuation,
+                    browser: world.browser(myselfAsPeer, serviceType)
+                )
+                delegate.start()
+                await continuation.suspendUntilCancelled()
+                delegate.stop()
+            }
+        }
     }
 }
 
@@ -35,21 +43,15 @@ private final class MultipeerBrowserStreamDelegate: NSObject, MCNearbyServiceBro
     private let continuation: Publisher<MultipeerBrowserEvent, Error>.Continuation
     private let browser: MCNearbyServiceBrowser
 
-    init(
-        continuation: Publisher<MultipeerBrowserEvent, Error>.Continuation,
-        peer: MCPeerID,
-        serviceType: String
-    ) {
+    init(continuation: Publisher<MultipeerBrowserEvent, Error>.Continuation, browser: MCNearbyServiceBrowser) {
         self.continuation = continuation
-        browser = MCNearbyServiceBrowser(peer: peer, serviceType: serviceType)
+        self.browser = browser
         super.init()
         browser.delegate = self
     }
 
     func start() {
-        DispatchQueue.main.async { [browser] in
-            browser.startBrowsingForPeers()
-        }
+        browser.startBrowsingForPeers()
     }
 
     func stop() {

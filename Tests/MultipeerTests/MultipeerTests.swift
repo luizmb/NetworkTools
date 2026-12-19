@@ -62,24 +62,61 @@ struct MulticastTests {
     }
 }
 
-// MARK: - DeferredStream factories
+// MARK: - Browse and advertise
 
-@Suite("Stream factories")
-struct StreamFactoryTests {
-    @Test func advertiserStreamIsLazy() {
-        // Constructing the DeferredStream must not start advertising — no MC objects created.
+/// A world whose factories report each browser and advertiser they make.
+func countingWorld(browsers: Confirmation, advertisers: Confirmation) -> MultipeerWorld {
+    MultipeerWorld(
+        browser: { peer, type in
+            browsers()
+            return MultipeerWorld.live.browser(peer, type)
+        },
+        advertiser: { peer, type, info in
+            advertisers()
+            return MultipeerWorld.live.advertiser(peer, type, info)
+        }
+    )
+}
+
+@Suite("Browse and advertise")
+struct BrowseAdvertiseTests {
+    @Test func runningTheReaderCreatesNothingUntilSubscribed() async {
         let peer = MCPeerID(displayName: "tester")
-        _ = multipeerAdvertiserStream(myselfAsPeer: peer, serviceType: "ms-test")
-        // If we reach here without a crash or thread issue, the deferred semantics hold.
-        #expect(Bool(true))
+        await confirmation(expectedCount: 0) { browsers in
+            await confirmation(expectedCount: 0) { advertisers in
+                let world = countingWorld(browsers: browsers, advertisers: advertisers)
+                _ = Multipeer.browse(myselfAsPeer: peer, serviceType: "ms-test").runReader(world)
+                _ = Multipeer.advertise(myselfAsPeer: peer, serviceType: "ms-test").runReader(world)
+            }
+        }
     }
 
-    @Test func browserStreamIsLazy() {
-        let peer = MCPeerID(displayName: "tester")
-        _ = multipeerBrowserStream(myselfAsPeer: peer, serviceType: "ms-test")
-        #expect(Bool(true))
+    @Test func aBrowserFindsAnAdvertiserOnThisDevice() async throws {
+        let serviceType = "nt-mptest"
+        let advertiser = MCPeerID(displayName: "nt-mptest-advertiser")
+        let advertise = Multipeer.advertise(myselfAsPeer: advertiser, serviceType: serviceType, discoveryInfo: ["k": "v"])
+            .runReader(.live)
+            .compactMap { _ in MultipeerBrowserEvent?.none }
+        let found = await Multipeer.browse(myselfAsPeer: MCPeerID(displayName: "browser"), serviceType: serviceType)
+            .runReader(.live)
+            .merge(with: advertise)
+            .filter { event in
+                guard case let .foundPeer(peer, _, _) = event else { return false }
+                return peer.displayName == advertiser.displayName
+            }
+            .map { event in
+                guard case let .foundPeer(_, info, _) = event else { return [String: String]() }
+                return info ?? [:]
+            }
+            .timeout(.seconds(20), clock: ContinuousClock(), error: MultipeerTestTimeout())
+            .first()
+            .firstResultTask()
+            .run()
+        #expect(try found?.get() == ["k": "v"])
     }
 }
+
+struct MultipeerTestTimeout: Error {}
 
 // MARK: - Session API surface
 
