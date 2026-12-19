@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-#if !canImport(Network) && canImport(MDNS) && canImport(UDPNIO)
+#if !canImport(Network) && (os(Linux) || os(Android))
 @testable import BonjourService
 import Foundation
 import FP
