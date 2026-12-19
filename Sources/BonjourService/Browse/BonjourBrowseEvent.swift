@@ -2,13 +2,13 @@
 
 import Foundation
 
-/// Events emitted by ``bonjourBrowserStream(serviceType:domain:)``.
+/// Events emitted by `Bonjour.browse(serviceType:domain:)`.
 ///
 /// All cases carry ``BonjourServiceInfo`` rather than Apple-specific `NWEndpoint`,
 /// so the type is safe to reference from any platform.
 ///
 /// ```swift
-/// for await result in bonjourBrowserStream(serviceType: "_myapp._tcp.").runReader(bonjour).values {
+/// for await result in Bonjour.browse(serviceType: "_myapp._tcp.").runReader(bonjour).values {
 ///     switch result {
 ///     case .success(.found(let info)):
 ///         print("found:", info.name, "txt:", info.txt ?? [:])
@@ -30,7 +30,7 @@ public enum BonjourBrowseEvent: Sendable {
     case updated(from: BonjourServiceInfo, to: BonjourServiceInfo)
 }
 
-/// Errors emitted by ``bonjourBrowserStream(serviceType:domain:)``.
+/// Errors emitted by `Bonjour.browse(serviceType:domain:)`.
 public enum BonjourBrowseError: Error {
     /// The user has not granted local-network access to the app.
     case permissionDenied

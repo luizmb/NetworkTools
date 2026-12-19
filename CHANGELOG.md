@@ -20,12 +20,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `network(_:queue:runLoop:)`, and `bonjourBrowserStream(browser:)` is removed: a custom browser comes from
   `BonjourWorld(browser:browserQueue:resolver:resolverRunLoop:)`.
 
+- **Breaking:** the Bonjour entry points are static functions on `Bonjour<Output, Failure>`, a typealias for
+  `Reader<BonjourWorld, Publisher<Output, Failure>>`, instead of free functions: `Bonjour.browse(serviceType:domain:)`
+  (was `bonjourBrowserStream`), `Bonjour.resolve(_:timeout:)` (was `bonjourResolve`) and
+  `Bonjour.listen(serviceType:serviceName:port:txt:until:)` (was `bonjourListenerStream`). Namespacing keeps them
+  from clashing with same-named functions in other modules.
+- **Breaking:** `Bonjour.listen(serviceType:serviceName:port:txt:until:)` is one contract on every platform:
+  it returns `Bonjour<BonjourListenEvent, BonjourListenError>`, takes the port as `UInt16`
+  (0 for any), the TXT record as `[String: String]`, and an `until:` publisher that withdraws the service (the stream
+  then emits `.unregistered` and finishes). On Apple platforms the listener and its queue come from `BonjourWorld`
+  (`listener:` / `listenerQueue:`, set by `network(_:queue:runLoop:)`), so `params:` and
+  `bonjourListenerStream(listener:)` are removed. `.registered` becomes `.registered(name:)`, the name the service
+  got after any conflict.
+- **Breaking:** `BonjourConnection` is a value (`receive`, `send`, `close`), like `TCPConnection`. It no longer closes
+  in `deinit`: the connection closes when its `receive` subscription ends or `close()`'s publisher runs.
+- **Breaking:** on Linux and Android `BonjourWorld` is a struct, no longer an alias of `MDNSWorld`: `mdns` (UDP
+  socket and clock), `listener`, `host` and `entropy`. `BonjourWorld.nio(_:)` keeps its signature.
+
 ### Fixed
 - `bonjourResolve` on Apple platforms no longer hangs in command-line tools or when called from Swift concurrency
   threads: the resolve is isolated to the world's `RunLoopActor`, so `NetService` is scheduled on a run loop that is
   running instead of on the calling thread's, which never ran.
 
 ### Added
+- Bonjour advertising on Linux and Android: `Bonjour.listen` listens with a SwiftNIO TCP listener and
+  advertises with the MDNS responder, with the host name, addresses and probe-delay randomness injected through
+  `BonjourWorld` (`host`, `entropy`).
+- `TCPListener` (`TCP`) and `TCPListener.nio` (`TCPNIO`): accepting TCP connections as a value, reporting
+  `.bound(port:)` then `.accepted(_:from:)`; `TCPError.listenFailed`.
 - `MDNS.advertise(_:configuration:until:)`: a Multicast DNS responder (RFC 6762 §8–§10) for advertising DNS-SD
   services from any platform, Linux included. `MDNSResponder.step` is a pure `Stateful` state machine: probing with
   renaming on conflict and the simultaneous-probe tie-break, announcing, answering (additionals, known-answer

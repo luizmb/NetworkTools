@@ -133,14 +133,17 @@ let package = Package(
                 .product(name: "NIOSSL", package: "swift-nio-ssl", condition: .when(platforms: nioPlatforms)),
             ] + rc
         ),
-        // Apple platforms browse and resolve with Network.framework / NetService; Linux and Android
-        // use the pure Swift mDNS querier over SwiftNIO UDP.
+        // Apple platforms browse, resolve and advertise with Network.framework / NetService; Linux and
+        // Android use the pure Swift mDNS querier and responder over SwiftNIO UDP, and a SwiftNIO TCP listener.
         .target(
             name: "BonjourService",
             dependencies: [
                 "Core",
                 .target(name: "MDNS", condition: .when(platforms: [.linux, .android])),
                 .target(name: "UDPNIO", condition: .when(platforms: [.linux, .android])),
+                .target(name: "TCP", condition: .when(platforms: [.linux, .android])),
+                .target(name: "TCPNIO", condition: .when(platforms: [.linux, .android])),
+                .product(name: "NIOCore", package: "swift-nio", condition: .when(platforms: [.linux, .android])),
                 .product(name: "Hourglass", package: "Hourglass", condition: .when(platforms: [.linux, .android])),
                 .product(name: "FP", package: "FP"),
             ] + rc
@@ -486,6 +489,17 @@ let package = Package(
                 "TCP",
                 .product(name: "FP", package: "FP"),
             ] + rcFull
+        ),
+        .testTarget(
+            name: "BonjourServiceTests",
+            dependencies: [
+                "BonjourService",
+                .target(name: "MDNS", condition: .when(platforms: [.linux, .android])),
+                .target(name: "TCP", condition: .when(platforms: [.linux, .android])),
+                .target(name: "UDP", condition: .when(platforms: [.linux, .android])),
+                .product(name: "Hourglass", package: "Hourglass"),
+                .product(name: "FP", package: "FP"),
+            ] + rc
         ),
         .testTarget(
             name: "TCPNIOTests",

@@ -68,6 +68,62 @@ public extension TCPTransport {
 }
 
 /// Why a TCP operation failed. The strings carry the backend's description of the cause.
+/// A connection a listening socket accepted, and where it came from.
+public struct TCPAccepted: Sendable {
+    /// The connection.
+    public let connection: TCPConnection
+    /// The peer's address and port.
+    public let remote: TCPEndpoint
+
+    /// Creates an accepted connection.
+    /// - Parameters:
+    ///   - connection: The connection.
+    ///   - remote: The peer's address and port.
+    public init(connection: TCPConnection, remote: TCPEndpoint) {
+        self.connection = connection
+        self.remote = remote
+    }
+}
+
+/// A bound, listening socket: its port, and the connections it accepts.
+///
+/// Like `UDPSocket`, it arrives once the socket is ready, so its port is known before any connection.
+public struct TCPListening: Sendable {
+    /// The real port, also when the listener asked for port 0.
+    public let port: UInt16
+    /// The connections the socket accepts, in order. Subscribe once; it finishes when the socket closes.
+    public let accepted: Publisher<TCPAccepted, TCPError>
+
+    /// Creates a listening socket from its port and connections.
+    /// - Parameters:
+    ///   - port: The bound port.
+    ///   - accepted: The connections the socket accepts.
+    public init(port: UInt16, accepted: Publisher<TCPAccepted, TCPError>) {
+        self.port = port
+        self.accepted = accepted
+    }
+}
+
+/// Accepts TCP connections. Like ``TCPTransport``, a protocol depends on this value, never on a socket
+/// library; a backend such as `TCPNIO` supplies it at the application's boundary.
+public struct TCPListener: Sendable {
+    /// Binds a port (0 for any) on every subscription and emits the listening socket once it is ready.
+    /// Ending the subscription closes the socket; connections already accepted stay open until their
+    /// own `receive` subscription ends.
+    public let listen: @Sendable (_ port: UInt16) -> Publisher<TCPListening, TCPError>
+
+    /// Creates a listener.
+    /// - Parameter listen: Binds a port and emits the listening socket.
+    public init(listen: @escaping @Sendable (_ port: UInt16) -> Publisher<TCPListening, TCPError>) {
+        self.listen = listen
+    }
+}
+
+public extension TCPListener {
+    /// A listener for runtimes without TCP: every listen fails.
+    static let unavailable = TCPListener { _ in .fail(.listenFailed("this runtime does not listen for TCP connections")) }
+}
+
 public enum TCPError: Error, Sendable, Hashable {
     /// The connection could not be opened.
     case connectionFailed(String)
@@ -75,4 +131,6 @@ public enum TCPError: Error, Sendable, Hashable {
     case connectionLost(String)
     /// Bytes could not be written.
     case sendFailed(String)
+    /// The port could not be bound, or the listening socket failed.
+    case listenFailed(String)
 }

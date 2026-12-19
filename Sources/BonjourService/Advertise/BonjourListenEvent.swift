@@ -2,44 +2,33 @@
 
 import Foundation
 
-/// Events emitted by ``bonjourListenerStream(serviceType:serviceName:port:txtRecord:params:)``.
-///
-/// All cases use platform-agnostic types: `UInt16` for the port and
-/// ``BonjourConnection`` for accepted connections, so the type is safe to
-/// reference from any platform.
+/// What `Bonjour.listen(serviceType:serviceName:port:txt:until:)` reports, the same on
+/// every platform.
 ///
 /// ```swift
-/// for await result in bonjourListenerStream(serviceType: "_myapp._tcp.") {
-///     switch result {
-///     case .success(.ready(let port)):
-///         print("advertising on port", port ?? 0)
-///     case .success(.newConnection(let conn)):
-///         for await data in conn.receive.values { ... }
-///     case .success(.registered):
-///         print("Bonjour registration confirmed")
-///     case .success(.unregistered):
-///         print("Bonjour registration removed")
-///     case .failure(let err):
-///         print("listener error:", err)
-///     }
+/// switch event {
+/// case let .ready(port): print("listening on", port ?? 0)
+/// case let .registered(name): print("advertised as", name)
+/// case let .newConnection(connection): serve(connection)
+/// case .unregistered: print("withdrawn")
 /// }
 /// ```
 public enum BonjourListenEvent: Sendable {
-    /// The listener is active and advertising via Bonjour. `port` is the
-    /// OS-assigned port — always read this when created with port 0.
+    /// The socket listens. `port` is the real port, also when the listener asked for port 0.
     case ready(port: UInt16?)
-    /// A client connected. Use the ``BonjourConnection`` to send and receive.
+    /// A client connected.
     case newConnection(BonjourConnection)
-    /// The Bonjour service registration was confirmed on the local network.
-    case registered
-    /// The Bonjour service registration was removed from the local network.
+    /// The service is on the network under `name`, which differs from the requested name after a
+    /// name conflict.
+    case registered(name: String)
+    /// The service was withdrawn from the network.
     case unregistered
 }
 
-/// Errors emitted by ``bonjourListenerStream(serviceType:serviceName:port:txtRecord:params:)``.
+/// Why `Bonjour.listen(serviceType:serviceName:port:txt:until:)` failed.
 public enum BonjourListenError: Error {
     /// Local network access was denied by the OS or user.
     case permissionDenied
-    /// The listener failed with an underlying error.
+    /// The listener, the advertisement or the network failed.
     case failed(error: Error)
 }
