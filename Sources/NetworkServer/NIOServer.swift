@@ -9,19 +9,50 @@ import NIOPosix
 import NIOWebSocket
 import ReactiveConcurrency
 
-/// Returns a `Reader` that, when run with an `Env`, starts the HTTP server
-/// on `host:port` and blocks until the server shuts down or an error occurs.
+/// Running the HTTP server: a `Reader` of the routes' environment whose result is how the server ended.
 ///
-/// Usage:
 /// ```swift
-/// startServer(port: 8080, router: myRouter).runReader(myEnv)
+/// HTTPServer.start(port: 8080, router: myRouter).runReader(myEnv)
 /// ```
-public func startServer<Env: Sendable>(
-    host: String = "127.0.0.1",
+public typealias HTTPServer<Env> = Reader<Env, Result<Void, Error>>
+
+public extension Reader where Environment: Sendable, Output == Result<Void, Error> {
+    /// Starts the HTTP server on `host:port` when run with an environment, and blocks until the server
+    /// shuts down or an error occurs.
+    ///
+    /// ```swift
+    /// HTTPServer.start(port: 8080, router: myRouter).runReader(myEnv)
+    /// ```
+    /// - Parameters:
+    ///   - host: The address to listen on.
+    ///   - port: The port to listen on.
+    ///   - router: The HTTP routes.
+    ///   - webSockets: Paths upgraded to WebSocket, each with its route.
+    ///   - maximumWebSocketMessageSize: The largest WebSocket message accepted, in bytes.
+    /// - Returns: The server, once run with the routes' environment.
+    static func start(
+        host: String = "127.0.0.1",
+        port: Int,
+        router: Router<Environment>,
+        webSockets: [WebSocketRoute<Environment>] = [],
+        maximumWebSocketMessageSize: Int = 1 << 20
+    ) -> HTTPServer<Environment> {
+        runServer(
+            host: host,
+            port: port,
+            router: router,
+            webSockets: webSockets,
+            maximumWebSocketMessageSize: maximumWebSocketMessageSize
+        )
+    }
+}
+
+private func runServer<Env: Sendable>(
+    host: String,
     port: Int,
     router: Router<Env>,
-    webSockets: [WebSocketRoute<Env>] = [],
-    maximumWebSocketMessageSize: Int = 1 << 20
+    webSockets: [WebSocketRoute<Env>],
+    maximumWebSocketMessageSize: Int
 ) -> Reader<Env, Result<Void, Error>> {
     Reader { env in
         let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)

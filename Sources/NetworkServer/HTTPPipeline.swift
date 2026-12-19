@@ -190,7 +190,7 @@ public func options<U: Decodable & Sendable, Q: Decodable & Sendable, Env: Senda
 ///
 /// ```swift
 /// when(get("/ping") >=> ignoreBody() >=> response { _ in .html("pong") }, injecting: Void.self)
-/// startServer(port: 8080, router: router).runReader(())
+/// HTTPServer.start(port: 8080, router: router).runReader(())
 /// ```
 public func when<Env: Sendable>(
     _ chain: @escaping RoutePipeline<Env>,
