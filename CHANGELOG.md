@@ -60,6 +60,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   running instead of on the calling thread's, which never ran.
 
 ### Added
+- `RTCPReceiverStatistics`: a receiver's per-source report-block fields as a pure `Stateful` fold, following RFC 3550
+  appendices A.1 (sequence tracking with probation, wraparound and restarts), A.3 (expected, lost, fraction lost per
+  interval) and A.8 (interarrival jitter), plus LSR and DLSR from sender reports. Arrival times come from the caller.
 - `ByteStreamLayer.switchable(_:)` and `Stateful.switchOn(_:using:)` (TCP): a layer that starts plain and switches to
   one built from keys known only later, for AirPlay 2's encryption after `/pair-verify`.
 - `RTSPClient.session(to:headers:layer:control:actions:)` with `RTSPClientAction`: requests and layer actions in one
