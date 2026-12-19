@@ -38,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   socket and clock), `listener`, `host` and `entropy`. `BonjourWorld.nio(_:)` keeps its signature.
 
 ### Fixed
+- `Bonjour.resolve` on Apple platforms stops its `NetService` as soon as the subscriber cancels, instead of letting it
+  run, and keep its run loop busy, until the timeout.
 - `bonjourResolve` on Apple platforms no longer hangs in command-line tools or when called from Swift concurrency
   threads: the resolve is isolated to the world's `RunLoopActor`, so `NetService` is scheduled on a run loop that is
   running instead of on the calling thread's, which never ran.

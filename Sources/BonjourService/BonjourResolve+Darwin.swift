@@ -56,19 +56,21 @@ public extension Bonjour<ResolvedServiceInfo, Error> {
 }
 
 /// Starts the resolve isolated to `runLoop`, so `NetService` is scheduled on its run loop, which
-/// runs, never on a Swift Concurrency thread's, which doesn't.
+/// runs, never on a Swift Concurrency thread's, which doesn't. Cancelling the subscription stops the
+/// `NetService` at once instead of letting it run until the timeout.
 private func resolveService(
     _ service: BonjourServiceInfo,
     timeout: TimeInterval,
     resolver: @Sendable (BonjourServiceInfo) -> NetService,
     on runLoop: isolated RunLoopActor
 ) async -> Result<ResolvedServiceInfo, Error> {
-    await withCheckedContinuation { continuation in
-        let netService = resolver(service)
-        let delegate = NetServiceResolveDelegate(netService: netService, continuation: continuation)
-        netService.delegate = delegate
-        netService.schedule(in: .current, forMode: .default)
-        netService.resolve(withTimeout: timeout)
+    let delegate = NetServiceResolveDelegate(netService: resolver(service), runLoop: runLoop.cfRunLoop)
+    return await withTaskCancellationHandler {
+        await withCheckedContinuation { continuation in
+            delegate.start(timeout: timeout, continuation: continuation)
+        }
+    } onCancel: {
+        delegate.cancel()
     }
 }
 
@@ -84,21 +86,37 @@ public enum BonjourResolveError: Error {
 // MARK: - Private delegate
 
 private final class NetServiceResolveDelegate: NSObject, NetServiceDelegate, @unchecked Sendable {
-    // Strong reference to netService prevents premature deallocation while the
-    // async frame holds this delegate alive via strongSelf below.
+    // @unchecked: `continuation` and `strongSelf` are read and written only on `runLoop`'s thread:
+    // `start` runs there (the caller is isolated to the RunLoopActor), the NetService callbacks
+    // arrive there, and `cancel` hops there with CFRunLoopPerformBlock.
     private let netService: NetService
+    private let runLoop: CFRunLoop
     private var continuation: CheckedContinuation<Result<ResolvedServiceInfo, Error>, Never>?
-    // Self-retention: breaks the cycle in finish(_:) once the result is delivered.
+    // Self-retention while resolving: breaks the cycle in finish(_:) once the result is delivered.
     private var strongSelf: NetServiceResolveDelegate?
 
-    init(
-        netService: NetService,
-        continuation: CheckedContinuation<Result<ResolvedServiceInfo, Error>, Never>
-    ) {
+    init(netService: NetService, runLoop: CFRunLoop) {
         self.netService = netService
-        self.continuation = continuation
+        self.runLoop = runLoop
         super.init()
+    }
+
+    /// Schedules the resolve on the current run loop, which is `runLoop`.
+    func start(timeout: TimeInterval, continuation: CheckedContinuation<Result<ResolvedServiceInfo, Error>, Never>) {
+        self.continuation = continuation
         strongSelf = self
+        netService.delegate = self
+        netService.schedule(in: .current, forMode: .default)
+        netService.resolve(withTimeout: timeout)
+    }
+
+    /// Stops the resolve from any thread. The block runs on `runLoop` after `start`'s job, so it
+    /// always finds the resolve started.
+    func cancel() {
+        CFRunLoopPerformBlock(runLoop, CFRunLoopMode.defaultMode.rawValue) {
+            self.finish(.failure(CancellationError()))
+        }
+        CFRunLoopWakeUp(runLoop)
     }
 
     func netServiceDidResolveAddress(_ sender: NetService) {
