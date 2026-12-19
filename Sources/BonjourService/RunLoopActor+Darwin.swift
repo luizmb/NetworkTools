@@ -11,7 +11,7 @@ import Foundation
 public final class RunLoopExecutor: SerialExecutor, @unchecked Sendable {
     // @unchecked: `CFRunLoop` isn't annotated `Sendable`, but the only calls made on it from other
     // threads, `CFRunLoopPerformBlock` and `CFRunLoopWakeUp`, are documented as thread-safe.
-    private let runLoop: CFRunLoop
+    let runLoop: CFRunLoop
 
     /// Creates an executor on a run loop. The caller keeps the run loop running.
     /// - Parameter runLoop: The run loop jobs run on.
@@ -68,6 +68,11 @@ public actor RunLoopActor {
         handoff.ready.wait()
         return RunLoopActor(executor: RunLoopExecutor(handoff.runLoop ?? CFRunLoopGetMain()))
     }
+}
+
+extension RunLoopActor {
+    /// The run loop jobs run on, for scheduling Foundation objects on it.
+    nonisolated var cfRunLoop: CFRunLoop { executor.runLoop }
 }
 
 public extension RunLoopActor {
