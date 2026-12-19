@@ -430,20 +430,22 @@ let me = MCPeerID(displayName: "My Device")
 let session = MultipeerSession(myselfAsPeer: me)
 
 // Advertise — accept invitations
-for await event in multipeerAdvertiserStream(myselfAsPeer: me, serviceType: "myapp").values {
+for await event in Multipeer.advertise(myselfAsPeer: me, serviceType: "myapp").runReader(.live).values {
     if case .success(.didReceiveInvitationFromPeer(_, _, let accept)) = event {
         accept(true, session.session)
     }
 }
 
 // Browse — invite discovered peers
-for await event in multipeerBrowserStream(myselfAsPeer: me, serviceType: "myapp").values {
+for await event in Multipeer.browse(myselfAsPeer: me, serviceType: "myapp").runReader(.live).values {
     if case .success(.foundPeer(let peer, _, let browser)) = event {
         _ = await session.inviteTask(peer: peer, browser: browser, context: nil, timeout: 30)
             .firstResultTask().run()
     }
 }
 ```
+
+`Multipeer<Output, Failure>` is `Reader<MultipeerWorld, Publisher<Output, Failure>>`: browsers and advertisers come from the world (`.live` uses MultipeerConnectivity's), so tests can supply their own. MultipeerConnectivity finds peers and calls its delegates only while the **main run loop** runs, whichever thread starts it. Apps always run it; a command-line tool needs an `async main` or `RunLoop.main.run()` (`dispatchMain()` serves the main queue but doesn't run the run loop).
 
 `MultipeerSession` exposes `messagesStream` / `connectionsStream` as **multicast** publishers — backed by RC `PassthroughSubject`, so every subscriber receives every event — plus synchronous `send` and lazy `sendTask`:
 
