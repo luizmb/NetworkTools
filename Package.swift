@@ -48,6 +48,8 @@ let package = Package(
         .library(name: "SDP", targets: ["SDP"]),
         .library(name: "PropertyList", targets: ["PropertyList"]),
         .library(name: "PTP", targets: ["PTP"]),
+        .library(name: "PTPIP", targets: ["PTPIP"]),
+        .library(name: "SonyCamera", targets: ["SonyCamera"]),
         .library(name: "MQTT", targets: ["MQTT"]),
         .library(name: "MQTTClient", targets: ["MQTTClient"]),
         .library(name: "MQTTBroker", targets: ["MQTTBroker"]),
@@ -284,6 +286,32 @@ let package = Package(
                 .product(name: "Hourglass", package: "Hourglass"),
             ] + rc
         ),
+        // ISO 15740 Picture Transfer Protocol over IP (CIPA DC-005): packet and dataset codecs, session
+        // state machine, TCP runtime. Cameras, not clocks: unrelated to the IEEE 1588 `PTP` target.
+        .target(
+            name: "PTPIP",
+            dependencies: [
+                "Core",
+                "TCP",
+                .product(name: "FP", package: "FP"),
+                .product(name: "FPMacros", package: "FP"),
+            ] + rc
+        ),
+        // Sony cameras over PTP/IP: vendor codes and operations, a pure driver for capture and live view,
+        // and discovery (Bonjour plus USB tethering) on Apple, Linux and Android.
+        .target(
+            name: "SonyCamera",
+            dependencies: [
+                "Core",
+                "PTPIP",
+                "TCP",
+                "BonjourService",
+                .product(name: "FP", package: "FP"),
+                .product(name: "FPMacros", package: "FP"),
+                .product(name: "Hourglass", package: "Hourglass"),
+                .product(name: "NIOCore", package: "swift-nio", condition: .when(platforms: [.linux, .android])),
+            ] + rc
+        ),
         .target(
             name: "MQTT",
             dependencies: [
@@ -451,6 +479,29 @@ let package = Package(
                 "Core",
                 "PTP",
                 "UDP",
+                .product(name: "FP", package: "FP"),
+                .product(name: "Hourglass", package: "Hourglass"),
+            ] + rc
+        ),
+        .testTarget(
+            name: "PTPIPTests",
+            dependencies: [
+                "Core",
+                "PTPIP",
+                "TCP",
+                .product(name: "FP", package: "FP"),
+            ] + rc
+        ),
+        .testTarget(
+            name: "SonyCameraTests",
+            dependencies: [
+                "BonjourService",
+                "Core",
+                "PTPIP",
+                "SonyCamera",
+                "TCP",
+                .target(name: "MDNS", condition: .when(platforms: [.linux, .android])),
+                .target(name: "UDP", condition: .when(platforms: [.linux, .android])),
                 .product(name: "FP", package: "FP"),
                 .product(name: "Hourglass", package: "Hourglass"),
             ] + rc

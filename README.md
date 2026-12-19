@@ -29,6 +29,7 @@ A suite of Swift packages for HTML templating, HTTP client networking, and HTTP 
 - [AirPlay](#airplay) — AirPlay 1 and 2 control packets (sync, anchor, resend, timing) — pure
 - [Body codecs](#body-codecs) — binary property lists (`PropertyList`), HomeKit TLV8 (`TLV8`) and SDP session descriptions (`SDP`) — pure
 - [RTP](#rtp) — RTP and RTCP (RFC 3550): codecs, sender state machine, sequence comparison, stream framing (RFC 4571) and a UDP sender
+- [PTP/IP and Sony cameras](#ptpip-and-sony-cameras) — ISO 15740 over IP (`PTPIP`): codecs and a pure session machine with drivers; Sony's capture, download, live view and discovery (`SonyCamera`)
 - [MQTT](#mqtt) — MQTT 3.1.1 and 5: packet model and codec, client (`MQTTClient`), broker (`MQTTBroker`) and bridge (`MQTTBridge`) as pure state machines, and one target per transport (`MQTTNWConnection`, `MQTTNIO`, `MQTTWebSocket`)
 
 ---
@@ -1084,6 +1085,52 @@ PTPSession.timeTransmitter(PTPTimeTransmitterConfiguration(identity: identity), 
 - **Ports below 1024** need root or, on Linux, `CAP_NET_BIND_SERVICE`. `PTPNetwork` can move them
   for tests.
 - **Left out:** one-step clocks, peer-to-peer delay, hardware timestamping and management messages.
+
+---
+
+## PTP/IP and Sony cameras
+
+ISO 15740 Picture Transfer Protocol over IP (CIPA DC-005), the protocol cameras speak on Wi-Fi and
+USB tethering (TCP port 15740). Unrelated to the IEEE 1588 `PTP` target above.
+
+```swift
+import PTPIP
+import SonyCamera
+
+// Codec: Convert values, Result with specific errors.
+PTPIPCodec.decoder.run(bytes)                 // Result<PTPIPPacket, PTPIPDecodingError>
+PTPIPCodec.deviceInfoDecoder.run(dataPhase)   // Result<PTPIPDeviceInfo, PTPIPDecodingError>
+
+// A GUID drawn from the world's random numbers; keep it, Sony cameras ask once per GUID.
+let ptpip = PTPIPWorld(transport: TCPTransport.nio.runReader(tcpWorld), entropy: entropy)
+PTPIPIdentity.generate(name: "PhotoCulling").runReader(ptpip)   // Publisher<PTPIPIdentity, Never>
+
+// A Sony session: commands in, events out. Live view streams at the rate of the ticks.
+PTPIP.session(
+    to: camera.endpoint,
+    identity: identity,
+    commands: Publisher.sequence([.startLiveView, .captureAndDownload])
+        .merge(with: SonyCommand.liveViewTicks(every: .milliseconds(33), clock: clock))
+)
+.runReader(ptpip)                             // Publisher<SonyEvent, PTPIPError>
+
+// Cameras on the network and behind USB tethering (Apple, Linux, Android).
+SonyDiscovery.discover().runReader(SonyDiscoveryWorld(
+    bonjour: bonjour,
+    ptpip: ptpip,
+    usbInterfaces: SonyUSBInterface.wired(queue: queue),   // Linux: .wired(every: .seconds(2), clock: clock)
+    clock: clock
+))                                            // Publisher<SonyDiscoveryEvent, Never>
+```
+
+- **Pure core:** `PTPIPSessionMachine` (handshake, transactions, data phases, probes) and
+  `SonyDriverMachine` (capture, waiting for the RAW, live view, closing) are `Stateful` steps. The
+  Sony driver runs inside the session's fold as a `PTPIPDriver`, so an `objectAdded` event queues
+  `GetObjectInfo` and then `GetObject` without any subject or actor.
+- **Injected:** sockets (`TCPTransport`), random numbers for GUIDs, the clock for live-view ticks
+  and probe timeouts, and the list of wired interfaces.
+- **Not yet checked against a camera:** the codecs and flows follow CIPA DC-005, libgphoto2 and
+  PhotoCulling's working code, and are tested against fake cameras.
 
 ---
 
