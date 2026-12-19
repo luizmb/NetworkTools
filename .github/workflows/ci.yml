@@ -115,6 +115,8 @@ jobs:
     # Pinned: the action downloads a host Swift toolchain per Ubuntu release, and swift.org ships
     # none for ubuntu-latest (26.04) yet.
     runs-on: ubuntu-24.04
+    # A passing run takes 6–12 minutes; a hung test otherwise holds the runner for GitHub's 6-hour limit.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - name: Build & Test on Android
