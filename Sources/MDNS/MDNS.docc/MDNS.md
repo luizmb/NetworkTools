@@ -1,6 +1,6 @@
 # ``MDNS``
 
-A pure Swift mDNS / DNS-SD querier (RFC 6762, RFC 6763). Every platform; sockets come from a
+A pure Swift mDNS / DNS-SD querier and responder (RFC 6762, RFC 6763). Every platform; sockets come from a
 `UDPTransport`.
 
 ## Overview
@@ -34,8 +34,12 @@ Problems that shouldn't end a browse (a packet that doesn't decode, a query that
 arrive on the success side as ``MDNSDiagnostic`` values. ``MDNSError`` is kept for a socket that
 can't open and a resolve that times out.
 
-Only IPv4 multicast (224.0.0.251:5353) is used; AAAA records are still read. Advertising is not
-implemented.
+**Responder.** ``MDNSResponder/step(_:)`` is the same kind of pure state machine for advertising:
+it probes for the host and instance names (renaming on conflict, with the simultaneous-probe
+tie-break), announces, answers queries and sends goodbyes. ``MDNS/advertise(_:configuration:until:)``
+runs it over an ``MDNSWorld`` until `until` emits.
+
+Only IPv4 multicast (224.0.0.251:5353) is used; AAAA records are still read and advertised.
 
 ## Topics
 
@@ -45,6 +49,19 @@ implemented.
 - ``MDNSWorld``
 - ``MDNSDiagnostic``
 - ``MDNSError``
+
+### Responder
+
+- ``MDNSResponder``
+- ``MDNSResponderState``
+- ``MDNSResponderInput``
+- ``MDNSResponderOutput``
+- ``MDNSResponderEvent``
+- ``MDNSResponderPhase``
+- ``MDNSResponderConfiguration``
+- ``MDNSAdvertisement``
+- ``MDNSAdvertisedService``
+- ``MDNSOutgoing``
 
 ### Querier
 
