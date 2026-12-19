@@ -970,6 +970,11 @@ let statistics = RTCPSenderStatistics.count(packet).runStateful(previous).1
 RTCPCodec.encoder.run([.senderReport(statistics.senderReport(ssrc: ssrc, at: .since1970(wallClock), rtpTimestamp: mediaTime))])
 RTCPCodec.decoder.run(datagram)   // Result<[RTCPPacket], RTCPDecodingError>
 
+// RTCP receiver: loss and jitter per source, as a Stateful fold over received packets.
+let seen = RTCPReceiverStatistics.received(packet, arrival: RTCPReceiverStatistics.mediaTime(arrived, clockRate: 44_100))
+    .runStateful(statistics).1
+let (block, nextInterval) = RTCPReceiverStatistics.reportBlock(ssrc: source, at: now).runStateful(seen)
+
 // UDP: each RTPMedia chunk becomes the next packet; optional pacing at the media clock rate.
 RTPSession.send(media, to: receiver, binding: anyPort, start: start, pacing: RTPPacing(clockRate: 44_100))
     .runReader(RTPWorld(transport: transport, clock: ContinuousClock().eraseToAnyClock()))

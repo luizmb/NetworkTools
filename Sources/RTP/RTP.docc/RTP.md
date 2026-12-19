@@ -75,6 +75,13 @@ reads the wall clock; ``NTPTimestamp/since1970(_:)`` only converts. RFC 3550's a
 interval (§6.3) is not implemented: send reports at the interval the profile asks for (5 s is the
 usual minimum).
 
+A receiver keeps one ``RTCPReceiverStatistics`` per source. ``RTCPReceiverStatistics/received(_:arrival:)``
+tracks sequence numbers (probation for new sources, wraparound, restarts) and jitter, following RFC 3550's
+appendices A.1 and A.8; ``RTCPReceiverStatistics/senderReport(_:arrival:)`` notes each sender report; and
+``RTCPReceiverStatistics/reportBlock(ssrc:at:)`` makes the ``RTCPReportBlock`` (fraction lost since the
+last block, cumulative loss, highest sequence number, jitter, LSR and DLSR). Arrival times come from the
+caller, in media-clock ticks for packets (``RTCPReceiverStatistics/mediaTime(_:clockRate:)`` converts).
+
 ```swift
 let report = statistics.senderReport(ssrc: ssrc, at: .since1970(wallClock), rtpTimestamp: mediaTime)
 RTCPCodec.encoder.run([.senderReport(report), .sourceDescription([RTCPSourceDescription(source: ssrc, items: [.text(RTCPSourceDescriptionItem.cname, "pi@studio")])])])
@@ -150,6 +157,7 @@ chunk completes and keeps the rest for the next chunk.
 - ``RTCPUnknownPacket``
 - ``RTCPHeaderBits``
 - ``RTCPSenderStatistics``
+- ``RTCPReceiverStatistics``
 - ``NTPTimestamp``
 - ``RTCPWire``
 - ``RTCPWriter``

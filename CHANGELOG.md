@@ -60,6 +60,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   running instead of on the calling thread's, which never ran.
 
 ### Added
+- `RTCPReceiverStatistics`: a receiver's per-source report-block fields as a pure `Stateful` fold, following RFC 3550
+  appendices A.1 (sequence tracking with probation, wraparound and restarts), A.3 (expected, lost, fraction lost per
+  interval) and A.8 (interarrival jitter), plus LSR and DLSR from sender reports. Arrival times come from the caller.
 - `PTPIP`: ISO 15740 Picture Transfer Protocol over IP (CIPA DC-005), the protocol cameras speak over Wi-Fi and USB.
   `PTPIPCodec` (`Convert` values) reads and writes every packet type and the `DeviceInfo` and `ObjectInfo` datasets,
   and frames a TCP stream into packets. `PTPIPSessionMachine` is a pure `Stateful` session: both channels' handshake,
