@@ -54,38 +54,70 @@ public enum RTSPClient {
     /// Builds a client session whose bytes go through `layer` (AirPlay 2's encrypted stream…).
     /// - Parameters:
     ///   - endpoint: The server.
-    ///   - headers: Headers sent with every request (`User-Agent`…).
+    ///   - headers: Headers to send with every request.
     ///   - layer: Transforms the connection's bytes; its state is kept with the session's.
     ///   - requests: The requests to send, in order.
-    /// - Returns: The session, waiting for its world.
+    /// - Returns: The session's events, given the world.
     public static func session<LayerState>(
         to endpoint: TCPEndpoint,
         headers: RTSPHeaders = [:],
         layer: ByteStreamLayer<LayerState, TCPError>,
         requests: Publisher<RTSPRequest, Never>
     ) -> Reader<RTSPWorld, Publisher<RTSPClientEvent, RTSPClientError>> {
+        session(to: endpoint, headers: headers, layer: layer, control: absurd, actions: requests.map(RTSPClientAction<Never>.request))
+    }
+
+    /// Builds a client session whose layer the application steers in step with its requests: each
+    /// ``RTSPClientAction/layer(_:)`` runs `control` over the layer's state after everything before it
+    /// in `actions` and before everything after it. AirPlay 2 switches a
+    /// `ByteStreamLayer.switchable` layer to encryption this way, between the `/pair-verify` response
+    /// and the next request.
+    ///
+    /// Send a switch only once the response to the last request before it has arrived: a response
+    /// still on its way would otherwise reach the new layer. AirPlay does so naturally, since the keys
+    /// come from the `/pair-verify` response.
+    ///
+    /// ```swift
+    /// RTSPClient.session(to: speaker, layer: .switchable(encrypted), control: { .switchOn($0, using: encrypted) }, actions: actions)
+    /// ```
+    /// - Parameters:
+    ///   - endpoint: The server.
+    ///   - headers: Headers to send with every request.
+    ///   - layer: Transforms the connection's bytes; its state is kept with the session's.
+    ///   - control: What a layer action does to the layer's state.
+    ///   - actions: The requests to send and the layer actions, in order.
+    /// - Returns: The session's events, given the world.
+    public static func session<LayerState, Control>(
+        to endpoint: TCPEndpoint,
+        headers: RTSPHeaders = [:],
+        layer: ByteStreamLayer<LayerState, TCPError>,
+        control: @escaping @Sendable (Control) -> Stateful<LayerState, Void>,
+        actions: Publisher<RTSPClientAction<Control>, Never>
+    ) -> Reader<RTSPWorld, Publisher<RTSPClientEvent, RTSPClientError>> {
         Reader { world in
             world.transport.connect(endpoint)
                 .mapError(RTSPClientError.connection)
                 .flatMap(maxPublishers: 1) { connection in
-                    run(connection, layer: layer, initial: RTSPClientState(headers: headers), requests: requests)
+                    run(connection, layer: layer, control: control, initial: RTSPClientState(headers: headers), actions: actions)
                 }
         }
     }
 
-    static func run<LayerState>(
+    static func run<LayerState, Control>(
         _ connection: TCPConnection,
         layer: ByteStreamLayer<LayerState, TCPError>,
+        control: @escaping @Sendable (Control) -> Stateful<LayerState, Void>,
         initial: RTSPClientState,
-        requests: Publisher<RTSPRequest, Never>
+        actions: Publisher<RTSPClientAction<Control>, Never>
     ) -> Publisher<RTSPClientEvent, RTSPClientError> {
         let received = connection.receive
             .map(RTSPClientInput.received)
             .append(.closed)
             .tryCatch { Publisher<RTSPClientInput, Never>.just(.failed($0)) }
-        let step = RTSPLayered.step(layer)
-        return requests.map(RTSPClientInput.request)
-            .append(.requestsFinished)
+            .map(RTSPLayeredInput<Control>.client)
+        let step = RTSPLayered.step(layer, control: control)
+        return actions.map(RTSPLayeredInput.action)
+            .append(.client(.requestsFinished))
             .merge(with: received)
             .scan((state: RTSPLayered(client: initial, layer: layer.initial), commands: [RTSPClientCommand]())) { fold, input in
                 let (commands, state) = step(input).runStateful(fold.state)
