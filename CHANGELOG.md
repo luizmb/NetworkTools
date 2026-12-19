@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **Breaking:** NetworkServer's `startServer(host:port:router:webSockets:maximumWebSocketMessageSize:)` is now
+  `HTTPServer.start(host:port:router:webSockets:maximumWebSocketMessageSize:)`, where `HTTPServer<Env>` is
+  `Reader<Env, Result<Void, Error>>`. The routing DSL (`get`, `post`, `response`, `when`, …) stays as free functions
+  for now: its steps are function types, which Swift can't extend, and it will be redesigned on FP's parser/printer.
 - **Breaking:** HTMLTemplating's free functions moved onto the types they return. `render(_:_:)` is now
   `HTMLTemplate.render(_:_:)` and `loadTemplate(_:)` is now `HTMLTemplate.load(_:)`, where
   `HTMLTemplate<Output>` is `ReaderTResult<HTMLEnvironment, TemplateError, Output>`. `esc(_:)` and `escAttr(_:)` are

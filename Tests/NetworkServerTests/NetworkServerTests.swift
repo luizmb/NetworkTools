@@ -432,29 +432,29 @@ struct RouterTests {
 
 @Suite("NIOServer")
 struct NIOServerTests {
-    @Test func startServer_returnsReaderOverEnv() {
-        let _: Reader<Void, Result<Void, Error>> = startServer(port: 0, router: Router<Void>.empty)
+    @Test func httpServerStart_returnsReaderOverEnv() {
+        let _: Reader<Void, Result<Void, Error>> = HTTPServer.start(port: 0, router: Router<Void>.empty)
         #expect(Bool(true))
     }
 
     // NIO's syncShutdownGracefully can hang on Linux even for a failed bind; skip all
     // tests that call runReader (and thus spin up an EventLoopGroup) on Linux.
     #if !os(Linux)
-    @Test func startServer_failsOnOutOfRangePort() {
-        #expect(startServer(host: "127.0.0.1", port: 99_999, router: Router<Void>.empty).runReader(()).isFailure)
+    @Test func httpServerStart_failsOnOutOfRangePort() {
+        #expect(HTTPServer.start(host: "127.0.0.1", port: 99_999, router: Router<Void>.empty).runReader(()).isFailure)
     }
 
     // URLSession on Linux (FoundationNetworking) ignores timeoutInterval and hangs forever;
     // Swift Testing's .timeLimit is also not enforced on Linux.
     @Test(.timeLimit(.minutes(1)))
-    func startServer_respondsToRequest() async throws {
+    func httpServerStart_respondsToRequest() async throws {
         let port = 18_091
         let frozenRouter = when(
             get("/hello") >=> ignoreBody() >=> response { req in .html("OK:\(req.raw.path)") },
             injecting: Void.self
         )
         Thread.detachNewThread {
-            _ = startServer(port: port, router: frozenRouter).runReader(())
+            _ = HTTPServer.start(port: port, router: frozenRouter).runReader(())
         }
         try await Task.sleep(for: .milliseconds(300))
 
@@ -467,7 +467,7 @@ struct NIOServerTests {
     }
 
     @Test(.timeLimit(.minutes(1)))
-    func startServer_routesRequests() async throws {
+    func httpServerStart_routesRequests() async throws {
         let port = 18_092
         struct EchoBody: Decodable { let message: String }
         struct EchoResp: Codable { let message: String }
@@ -484,7 +484,7 @@ struct NIOServerTests {
                 injecting: Env.self
             )
         Thread.detachNewThread {
-            _ = startServer(port: port, router: frozenRouter).runReader(Env(decoder: JSONDecoder()))
+            _ = HTTPServer.start(port: port, router: frozenRouter).runReader(Env(decoder: JSONDecoder()))
         }
         try await Task.sleep(for: .milliseconds(300))
 

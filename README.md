@@ -530,8 +530,8 @@ let router =
         injecting: Env.self
     )
 
-// `startServer` returns `Reader<Env, Result<Void, Error>>`; the boundary provides the environment.
-_ = startServer(host: "127.0.0.1", port: 8080, router: router)
+// `HTTPServer<Env>` is `Reader<Env, Result<Void, Error>>`; the boundary provides the environment.
+_ = HTTPServer.start(host: "127.0.0.1", port: 8080, router: router)
     .provide(Env(greeting: "hi there", decoder: JSONDecoder()))
 ```
 
@@ -557,7 +557,7 @@ let (messages, state) = SSECodec.feed(chunk).runStateful(previous)
 ### WebSocket routes
 
 A `WebSocketRoute` is a stream transducer: from the upgrade request and the client's messages to the
-messages sent back, waiting for the environment. `startServer(…, webSockets:)` upgrades matching
+messages sent back, waiting for the environment. `HTTPServer.start(…, webSockets:)` upgrades matching
 paths (SwiftNIO's upgrader, as `MQTTNIO` uses) and keeps plain HTTP on the router. The server closes
 the connection when the session's publisher finishes; the client's messages finish when it closes.
 
@@ -567,7 +567,7 @@ import WebSocketClient   // WebSocketMessage, shared with the client
 let control = WebSocketRoute<Env>("/control", protocols: ["control.v1"]) { request, messages in
     Reader { env in messages.flatMap(maxPublishers: 1) { env.handle($0) } }
 }
-_ = startServer(port: 8080, router: router, webSockets: [control, .echo("/echo")])
+_ = HTTPServer.start(port: 8080, router: router, webSockets: [control, .echo("/echo")])
     .provide(env)
 ```
 
