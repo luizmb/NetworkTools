@@ -16,7 +16,8 @@ final class HTTPChannelHandler: ChannelInboundHandler, RemovableChannelHandler, 
     private var uri: String = "/"
     private var body: [UInt8] = []
     /// The streamed body being written, cancelled when the client goes away. Only touched on the
-    /// channel's event loop.
+    /// channel's event loop; closures that run elsewhere reach the context through `NIOLoopBound`,
+    /// which checks they are back on that loop.
     private var streaming: AnyCancellable?
 
     init(_ requestHandler: @escaping @Sendable (Request) -> Publisher<Response, ResponseError>) {
@@ -36,6 +37,7 @@ final class HTTPChannelHandler: ChannelInboundHandler, RemovableChannelHandler, 
             let request = Request(method: method, uri: uri, body: Data(body))
             let publisher = requestHandler(request)
             let eventLoop = context.eventLoop
+            let boundContext = NIOLoopBound(context, eventLoop: eventLoop)
             Task { [weak self] in
                 guard let self else { return }
                 // `.asEffect`-analog for the server boundary: run the response `Publisher` to its
@@ -47,7 +49,7 @@ final class HTTPChannelHandler: ChannelInboundHandler, RemovableChannelHandler, 
                 }
                 eventLoop.execute { [weak self] in
                     guard let self else { return }
-                    writeResponse(response, context: context)
+                    writeResponse(response, context: boundContext.value)
                 }
             }
         }
@@ -79,17 +81,19 @@ final class HTTPChannelHandler: ChannelInboundHandler, RemovableChannelHandler, 
         let head = HTTPResponseHead(version: .http1_1, status: response.status, headers: headers)
         context.writeAndFlush(wrapOutboundOut(.head(head)), promise: nil)
         let eventLoop = context.eventLoop
+        let boundContext = NIOLoopBound(context, eventLoop: eventLoop)
         streaming = stream.sink(
             receiveCompletion: { [weak self] _ in
                 eventLoop.execute { [weak self] in
                     guard let self, streaming != nil else { return }
                     streaming = nil
-                    context.writeAndFlush(wrapOutboundOut(.end(nil)), promise: nil)
+                    boundContext.value.writeAndFlush(wrapOutboundOut(.end(nil)), promise: nil)
                 }
             },
             receiveValue: { [weak self] chunk in
                 eventLoop.execute { [weak self] in
                     guard let self, streaming != nil else { return }
+                    let context = boundContext.value
                     var buffer = context.channel.allocator.buffer(capacity: chunk.count)
                     buffer.writeBytes(chunk)
                     context.writeAndFlush(wrapOutboundOut(.body(.byteBuffer(buffer))), promise: nil)
