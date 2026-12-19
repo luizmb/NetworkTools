@@ -45,6 +45,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   running instead of on the calling thread's, which never ran.
 
 ### Added
+- `PTPIP`: ISO 15740 Picture Transfer Protocol over IP (CIPA DC-005), the protocol cameras speak over Wi-Fi and USB.
+  `PTPIPCodec` (`Convert` values) reads and writes every packet type and the `DeviceInfo` and `ObjectInfo` datasets,
+  and frames a TCP stream into packets. `PTPIPSessionMachine` is a pure `Stateful` session: both channels' handshake,
+  transaction numbering, one operation at a time, data phases both ways, probes. `PTPIPDriver` runs a protocol on top
+  as another pure step folded into the session's state, so events can queue operations without a feedback channel.
+  `PTPIP.session(to:identity:operations:)` and `PTPIPDriver.session(to:identity:commands:)` run it over a
+  `TCPTransport`; `PTPIPIdentity.generate(name:)` draws a GUID from the world's random numbers.
+- `SonyCamera`: Sony cameras over PTP/IP, ported from PhotoCulling to the house rules (no Combine, actors or classes
+  holding state; every effect injected). Sony's codes and operations as values; `PTPIPDriver.sony`, a pure driver for
+  device and storage info, object listing, downloads and thumbnails, capture, capture-and-download of the new RAW,
+  live view (one frame per `.liveViewFrame`, with `SonyCommand.liveViewTicks(every:clock:)` to stream) and
+  properties; `SonyDiscovery.discover()` (Apple, Linux, Android) finds cameras over Bonjour (`_ptp._tcp`) and behind
+  USB tethering with a PTP/IP probe, the interface list coming from the world (`SonyUSBInterface.wired`:
+  `NWPathMonitor` on Apple, the system device list polled on a clock elsewhere).
 - Bonjour advertising on Linux and Android: `Bonjour.listen` listens with a SwiftNIO TCP listener and
   advertises with the MDNS responder, with the host name, addresses and probe-delay randomness injected through
   `BonjourWorld` (`host`, `entropy`).
