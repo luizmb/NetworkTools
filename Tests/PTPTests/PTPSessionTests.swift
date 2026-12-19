@@ -8,18 +8,31 @@ import ReactiveConcurrency
 import Testing
 import UDP
 
-/// An in-memory network: each host's bound ports get what other hosts send them.
+/// An in-memory network: each host's bound ports get what other hosts send them. Datagrams sent to a port
+/// before it is bound wait for it, so tests don't depend on which side starts first.
 private final class Wires: @unchecked Sendable {
-    // @unchecked: test-only; `lock` guards `inboxes`, the only mutable state.
+    // @unchecked: test-only; `lock` guards `inboxes` and `waiting`, the only mutable state.
     private let lock = NSLock()
     private var inboxes: [UDPEndpoint: AsyncStream<Datagram>.Continuation] = [:]
+    private var waiting: [UDPEndpoint: [Datagram]] = [:]
 
     func register(_ endpoint: UDPEndpoint, _ inbox: AsyncStream<Datagram>.Continuation) {
-        lock.withLock { inboxes[endpoint] = inbox }
+        let early = lock.withLock {
+            inboxes[endpoint] = inbox
+            return waiting.removeValue(forKey: endpoint) ?? []
+        }
+        early.forEach { inbox.yield($0) }
     }
 
     func deliver(_ datagram: Datagram, to endpoint: UDPEndpoint) {
-        _ = lock.withLock { inboxes[endpoint] }?.yield(datagram)
+        let inbox = lock.withLock {
+            guard let inbox = inboxes[endpoint] else {
+                waiting[endpoint, default: []].append(datagram)
+                return AsyncStream<Datagram>.Continuation?.none
+            }
+            return inbox
+        }
+        inbox?.yield(datagram)
     }
 
     func transport(host: String) -> UDPTransport {
@@ -72,12 +85,9 @@ private final class Wires: @unchecked Sendable {
         let clock = ContinuousClock().eraseToAnyClock()
         let events = PTPSession.timeReceiver(PTPTimeReceiverConfiguration(identity: transmitter))
             .runReader(PTPWorld(transport: wires.transport(host: "receiver"), clock: clock))
-        let garbage = Publisher<Either<PTPDiagnostic, PTPTimeReceiverEvent>, PTPSessionError> { _ async throws(PTPSessionError) in
-            try? await Task.sleep(for: .milliseconds(50))
-            let garbage = Datagram(remote: UDPEndpoint(host: "x", port: 320), payload: [1, 2, 3])
-            wires.deliver(garbage, to: UDPEndpoint(host: "receiver", port: 320))
-        }
-        let first = await events.merge(with: garbage).first().firstResultTask().run()
+        // Sent before the receiver binds: the network holds it until port 320 opens.
+        wires.deliver(Datagram(remote: UDPEndpoint(host: "x", port: 320), payload: [1, 2, 3]), to: UDPEndpoint(host: "receiver", port: 320))
+        let first = await events.first().firstResultTask().run()
         guard case let .left(.undecodable(datagram, _)) = try #require(try first?.get()) else { return #expect(Bool(false)) }
         #expect(datagram.payload == [1, 2, 3])
     }
