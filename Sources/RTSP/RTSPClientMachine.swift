@@ -29,6 +29,18 @@ public enum RTSPClientError: Error, Sendable, Hashable {
     case closedWithPending([Int])
 }
 
+/// What the application sends into a layered session: a request, or an action on the session's
+/// byte-stream layer, kept in order with the requests.
+public enum RTSPClientAction<Control: Sendable>: Sendable {
+    /// Send a request.
+    case request(RTSPRequest)
+    /// Run the session's layer control with this value (switching on encryption…).
+    case layer(Control)
+}
+
+extension RTSPClientAction: Equatable where Control: Equatable {}
+extension RTSPClientAction: Hashable where Control: Hashable {}
+
 /// A client session's inputs.
 public enum RTSPClientInput: Sendable, Hashable {
     /// The application asks for a request to be sent.

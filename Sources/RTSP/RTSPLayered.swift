@@ -6,6 +6,12 @@ import TCP
 /// The client's state next to its connection layer's, so one `scan` threads both: bytes are
 /// opened by the layer before the protocol reads them, and sealed after the protocol writes them,
 /// in order.
+/// What the session's fold consumes: the application's actions, and the connection's inputs.
+enum RTSPLayeredInput<Control: Sendable>: Sendable {
+    case action(RTSPClientAction<Control>)
+    case client(RTSPClientInput)
+}
+
 struct RTSPLayered<LayerState: Sendable>: Sendable {
     var client: RTSPClientState
     var layer: LayerState
@@ -16,18 +22,25 @@ struct RTSPLayered<LayerState: Sendable>: Sendable {
     static var layerLens: Lens<RTSPLayered, LayerState> { CoreFP.lens(\.layer) }
 
     /// ``RTSPClientMachine/step(_:)`` with `layer` around it.
-    static func step(_ layer: ByteStreamLayer<LayerState, TCPError>) -> @Sendable (RTSPClientInput) -> Step<[RTSPClientCommand]> {
+    static func step<Control>(
+        _ layer: ByteStreamLayer<LayerState, TCPError>,
+        control: @escaping @Sendable (Control) -> Stateful<LayerState, Void>
+    ) -> @Sendable (RTSPLayeredInput<Control>) -> Step<[RTSPClientCommand]> {
         { input in
             switch input {
-            case let .received(bytes):
+            case let .action(.request(request)):
+                client(.request(request), layer)
+            case let .action(.layer(action)):
+                layerLens.zoom(control(action)).map { [] }
+            case let .client(.received(bytes)):
                 layerLens.zoom(layer.inbound(bytes)) >>- { opened in
                     switch opened {
                     case let .success(plain): client(.received(plain), layer)
                     case let .failure(error): .pure([.fail(.connection(error))])
                     }
                 }
-            default:
-                client(input, layer)
+            case let .client(other):
+                client(other, layer)
             }
         }
     }

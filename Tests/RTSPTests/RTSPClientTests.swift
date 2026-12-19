@@ -178,6 +178,44 @@ private let server = TCPEndpoint(host: "10.0.0.2", port: 7_000)
         #expect(result == .failure(.connection(.connectionLost("sealing failed"))))
     }
 
+    @Test func aLayerActionTakesEffectExactlyBetweenTheRequestsAroundIt() async {
+        let tag: @Sendable (UInt8) -> ByteStreamLayer<NoLayerState, TCPError> = { key in
+            ByteStreamLayer(
+                initial: NoLayerState(),
+                outbound: { .pure(.success([key] + $0)) },
+                inbound: { bytes in .pure(bytes.first == key ? .success(Array(bytes.dropFirst())) : .failure(.connectionLost("untagged"))) }
+            )
+        }
+        // As AirPlay does: send /pair-verify, and only once its (plaintext) response is in, switch and go on.
+        let (later, application) = AsyncStream<RTSPClientAction<UInt8>>.makeStream()
+        let actions = Publisher<RTSPClientAction<UInt8>, Never>.just(.request(RTSPRequest(method: .post, uri: "/pair-verify")))
+            .append(DeferredStream { later }.eraseToPublisher())
+        let wire = Tagged(key: 0xEE)
+        let events = await RTSPClient.session(
+            to: server,
+            layer: .switchable(tag),
+            control: { key in .switchOn(key, using: tag) },
+            actions: actions
+        )
+        .runReader(RTSPWorld(transport: wire.wrapping(echoServer())))
+        .handleEvents(receiveOutput: { event in
+            guard case let .response(_, request) = event, request.uri == "/pair-verify" else { return }
+            application.yield(.layer(0xEE))
+            application.yield(.request(RTSPRequest(method: .get, uri: "/info")))
+            application.yield(.request(RTSPRequest(method: .setup, uri: "/stream")))
+            application.finish()
+        })
+        .collect()
+        .firstResultTask()
+        .run()
+        let uris = (try? events?.get())?.compactMap { event -> String? in
+            guard case let .response(_, request) = event else { return nil }
+            return request.uri
+        }
+        #expect(uris == ["/pair-verify", "/info", "/stream"])
+        #expect(wire.tagged == [false, true, true])
+    }
+
     @Test func aFailedConnectionFailsTheSession() async {
         let result = await RTSPClient.session(to: server, requests: .empty())
             .runReader(RTSPWorld(transport: .unavailable))
@@ -217,6 +255,39 @@ private final class Untagging: @unchecked Sendable {
                     send: { bytes in
                         self.lock.withLock { self.seen.append(bytes.first ?? 0xFF) }
                         return connection.send(Array(bytes.dropFirst()))
+                    },
+                    close: connection.close
+                )
+            }
+        }
+    }
+}
+
+/// The far side of a layer that prefixes `key` once switched: records whether each write carried it,
+/// strips it before the server sees the bytes, and adds it to the server's replies from then on.
+/// Test double shared between the session's tasks and the test; state is guarded by `lock`.
+private final class Tagged: @unchecked Sendable {
+    private let key: UInt8
+    private let lock = NSLock()
+    private var seen: [Bool] = []
+
+    init(key: UInt8) {
+        self.key = key
+    }
+
+    var tagged: [Bool] { lock.withLock { seen } }
+
+    func wrapping(_ transport: TCPTransport) -> TCPTransport {
+        TCPTransport { endpoint in
+            transport.connect(endpoint).map { connection in
+                TCPConnection(
+                    receive: connection.receive.map { bytes in
+                        self.lock.withLock { self.seen.contains(true) } ? [self.key] + bytes : bytes
+                    },
+                    send: { bytes in
+                        let isTagged = bytes.first == self.key
+                        self.lock.withLock { self.seen.append(isTagged) }
+                        return connection.send(isTagged ? Array(bytes.dropFirst()) : bytes)
                     },
                     close: connection.close
                 )

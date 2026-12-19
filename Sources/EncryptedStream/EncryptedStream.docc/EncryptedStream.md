@@ -32,6 +32,22 @@ let layer = EncryptedFraming.layer(EncryptedStreamKeys(sending: writeKey, receiv
 RTSPClient.session(to: endpoint, layer: layer, requests: requests)
 ```
 
+AirPlay 2 starts RTSP in plaintext and turns this layer on once `/pair-verify` has given the keys.
+`ByteStreamLayer.switchable` does that: the application sends the keys as a layer action, after the
+`/pair-verify` response and before its next request:
+
+```swift
+let encrypted: @Sendable (EncryptedStreamKeys) -> ByteStreamLayer<EncryptedStreamState, TCPError> = { keys in
+    EncryptedFraming.layer(keys).runReader(world).mapError { $0.tcpError }
+}
+RTSPClient.session(
+    to: endpoint,
+    layer: .switchable(encrypted),
+    control: { .switchOn($0, using: encrypted) },
+    actions: actions   // .request(pairVerify), then .layer(keys), .request(…) once its response is in
+)
+```
+
 ## Topics
 
 - ``EncryptedFraming``

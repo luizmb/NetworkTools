@@ -19,6 +19,10 @@ A ``ByteStreamLayer`` transforms a connection's bytes each way (framing, encrypt
 `Stateful` steps. A protocol that runs its connection through a `scan` keeps the layer's state
 next to its own; ``ByteStreamLayer/plain`` leaves the bytes as they are.
 
+``ByteStreamLayer/switchable(_:)`` starts plain and, once `Stateful.switchOn(_:using:)` runs over
+its state, sends every later byte through a layer built from keys known only then (AirPlay 2 turns
+on encryption this way after pairing). Its state is a ``SwitchableLayerState``.
+
 ## Topics
 
 - ``TCPTransport``
@@ -27,3 +31,4 @@ next to its own; ``ByteStreamLayer/plain`` leaves the bytes as they are.
 - ``TCPError``
 - ``ByteStreamLayer``
 - ``NoLayerState``
+- ``SwitchableLayerState``
