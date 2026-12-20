@@ -317,6 +317,7 @@ let package = Package(
             dependencies: [
                 "Core",
                 .product(name: "FP", package: "FP"),
+                .product(name: "FPMacros", package: "FP"),
             ] + rc
         ),
         .target(

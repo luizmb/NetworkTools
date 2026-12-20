@@ -2,8 +2,12 @@
 
 import Core
 import FP
+import FPMacros
 
 /// Why bytes could not be decoded into a ``Packet``.
+///
+/// `MQTTDecodingError.prism.binary` lifts byte-level parsers into this error.
+@Prisms([.prisms])
 public enum MQTTDecodingError: Error, Sendable, Hashable {
     /// A byte-level failure (truncated field, bad UTF-8, malformed variable-length integer, …).
     case binary(BinaryParseError)
@@ -40,6 +44,9 @@ public enum MQTTDecodingError: Error, Sendable, Hashable {
 }
 
 /// Why a ``Packet`` could not be encoded.
+///
+/// `MQTTEncodingError.prism.binary` lifts byte-level encoders into this error.
+@Prisms([.prisms])
 public enum MQTTEncodingError: Error, Sendable, Hashable {
     /// A byte-level failure (string or packet too long for its length field).
     case binary(BinaryEncodeError)
@@ -51,42 +58,6 @@ public enum MQTTEncodingError: Error, Sendable, Hashable {
     case emptyTopicList(PacketType)
     /// A property list that breaks the MQTT 5 rules for its packet.
     case invalidProperty(PropertyViolation)
-}
-
-public extension MQTTDecodingError {
-    /// Prisms onto the cases that wrap another error (the `@Prisms([.prisms])` shape).
-    struct Prisms: Sendable {
-        /// Focuses on ``MQTTDecodingError/binary(_:)``: byte-level parsers are lifted into
-        /// ``MQTTDecodingError`` through it.
-        public let binary: Prism<MQTTDecodingError, BinaryParseError> = CoreFP.prism(
-            preview: { (error: MQTTDecodingError) in
-                guard case let .binary(inner) = error else { return nil }
-                return inner
-            },
-            review: MQTTDecodingError.binary
-        )
-    }
-
-    /// The case prisms.
-    static var prism: Prisms { Prisms() }
-}
-
-public extension MQTTEncodingError {
-    /// Prisms onto the cases that wrap another error (the `@Prisms([.prisms])` shape).
-    struct Prisms: Sendable {
-        /// Focuses on ``MQTTEncodingError/binary(_:)``: byte-level encoders are lifted into
-        /// ``MQTTEncodingError`` through it.
-        public let binary: Prism<MQTTEncodingError, BinaryEncodeError> = CoreFP.prism(
-            preview: { (error: MQTTEncodingError) in
-                guard case let .binary(inner) = error else { return nil }
-                return inner
-            },
-            review: MQTTEncodingError.binary
-        )
-    }
-
-    /// The case prisms.
-    static var prism: Prisms { Prisms() }
 }
 
 /// Things MQTT 5 can say that MQTT 3.1.1 cannot.
