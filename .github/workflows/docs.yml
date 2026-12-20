@@ -38,6 +38,7 @@ jobs:
             --target Core \
             --target HTMLTemplating \
             --target NetworkClient \
+            --target HTTPRouting \
             --target NetworkServer \
             --target Multipeer \
             --target WebSocketClient \
