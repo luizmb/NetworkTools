@@ -8,9 +8,9 @@ import ReactiveConcurrency
 /// exist on every platform, and every effect comes from the world when the reader runs.
 ///
 /// ```swift
-/// Bonjour.browse(serviceType: "_airplay._tcp").runReader(world)   // Bonjour<BonjourBrowseEvent, Error>
-/// Bonjour.resolve(info).runReader(world)                           // Bonjour<ResolvedServiceInfo, Error>
-/// Bonjour.listen(serviceType: "_myapp._tcp", until: quit).runReader(world)
+/// Bonjour.browse(serviceType: "_airplay._tcp").run(world)   // Bonjour<BonjourBrowseEvent, Error>
+/// Bonjour.resolve(info).run(world)                           // Bonjour<ResolvedServiceInfo, Error>
+/// Bonjour.listen(serviceType: "_myapp._tcp", until: quit).run(world)
 ///                                                                  // Bonjour<BonjourListenEvent, BonjourListenError>
 /// ```
 public typealias Bonjour<Output: Sendable, Failure: Error> = Reader<BonjourWorld, Publisher<Output, Failure>>

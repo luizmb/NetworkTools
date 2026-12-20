@@ -17,7 +17,7 @@ according to its own `ClientOptions`.
 let rule = BridgeRule(filter: printerTopics, direction: .outbound, qos: .atLeastOnce, localPrefix: "", remotePrefix: "home/")
 let bridge: Publisher<BridgeEvent, BridgeError> =
     MQTTBridge.run(rules: [rule], local: localOptions, remote: remoteOptions)
-        .runReader(BridgeWorld(local: localWorld, remote: remoteWorld))
+        .run(BridgeWorld(local: localWorld, remote: remoteWorld))
 ```
 
 ## Topics

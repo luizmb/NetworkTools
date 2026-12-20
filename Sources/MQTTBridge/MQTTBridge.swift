@@ -29,7 +29,7 @@ public struct BridgeWorld: Sendable {
 /// ```swift
 /// // Everything under `printer/` locally appears under `home/printer/` remotely.
 /// let rules = [BridgeRule(filter: printerTopics, direction: .outbound, qos: .atLeastOnce, localPrefix: "", remotePrefix: "home/")]
-/// let bridge = MQTTBridge.run(rules: rules, local: localOptions, remote: remoteOptions).runReader(world)
+/// let bridge = MQTTBridge.run(rules: rules, local: localOptions, remote: remoteOptions).run(world)
 /// ```
 public enum MQTTBridge {
     /// Builds a bridge.
@@ -44,7 +44,7 @@ public enum MQTTBridge {
     >> {
         Reader { world in
             // `just(()).flatMap` defers construction: every subscription gets its own request streams.
-            Publisher<Void, BridgeError>.just(()).flatMap(maxPublishers: 1) { _ in
+            Publisher<Void, BridgeError>.just(()).flatMap { _ in
                 wire(rules: rules, local: local, remote: remote, world: world)
             }
         }
@@ -64,20 +64,20 @@ public enum MQTTBridge {
         let (localRequests, toLocal) = AsyncStream<ClientRequest>.makeStream()
         let (remoteRequests, toRemote) = AsyncStream<ClientRequest>.makeStream()
         let localEvents = MQTTClient.session(local, requests: DeferredStream { localRequests }.eraseToPublisher())
-            .runReader(world.local)
+            .run(world.local)
             .map { (BridgeSide.local, $0) }
             .mapError { BridgeError.session(.local, $0) }
         let remoteEvents = MQTTClient.session(remote, requests: DeferredStream { remoteRequests }.eraseToPublisher())
-            .runReader(world.remote)
+            .run(world.remote)
             .map { (BridgeSide.remote, $0) }
             .mapError { BridgeError.session(.remote, $0) }
         let initial = BridgeState.initial(rules: rules, local: local.version, remote: remote.version)
         return localEvents.merge(with: remoteEvents)
             .scan(Fold(state: initial, outputs: [])) { fold, sideEvent in
-                let (outputs, state) = BridgeMachine.step(sideEvent.0, sideEvent.1).runStateful(fold.state)
+                let (outputs, state) = BridgeMachine.step(sideEvent.0, sideEvent.1).run(fold.state)
                 return Fold(state: state, outputs: outputs)
             }
-            .flatMap(maxPublishers: 1) { fold in
+            .flatMap { fold in
                 Publisher<BridgeEvent, BridgeError>.empty().append(fold.outputs.compactMap { output -> BridgeEvent? in
                     switch output {
                     case let .request(.local, request):

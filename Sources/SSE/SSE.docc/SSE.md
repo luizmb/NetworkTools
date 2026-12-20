@@ -14,7 +14,7 @@ import SSE
 SSECodec.encoder.run(.event(ServerSentEvent(event: "update", data: "a\nb", id: "7")))
 // .success("event: update\nid: 7\ndata: a\ndata: b\n\n")
 
-let (messages, state) = SSECodec.feed(chunk).runStateful(previous)
+let (messages, state) = SSECodec.feed(chunk).run(previous)
 state.lastEventID   // for a reconnect's Last-Event-ID header
 ```
 

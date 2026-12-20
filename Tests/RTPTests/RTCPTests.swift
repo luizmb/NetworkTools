@@ -119,13 +119,13 @@ private let receiverReport = RTCPPacket.receiverReport(RTCPReceiverReport(ssrc: 
 @Suite struct RTCPPropertyTests {
     private static let block = TestGen<RTCPReportBlock> { rng in
         RTCPReportBlock(
-            ssrc: word.run(&rng),
-            fractionLost: byte.run(&rng),
-            cumulativeLost: Int32(TestGen<Int>.int(in: -0x80_0000...0x7F_FFFF).run(&rng)),
-            extendedHighestSequence: word.run(&rng),
-            jitter: word.run(&rng),
-            lastSenderReport: word.run(&rng),
-            delaySinceLastSenderReport: word.run(&rng)
+            ssrc: word.runInPlace(&rng),
+            fractionLost: byte.runInPlace(&rng),
+            cumulativeLost: Int32(TestGen<Int>.int(in: -0x80_0000...0x7F_FFFF).runInPlace(&rng)),
+            extendedHighestSequence: word.runInPlace(&rng),
+            jitter: word.runInPlace(&rng),
+            lastSenderReport: word.runInPlace(&rng),
+            delaySinceLastSenderReport: word.runInPlace(&rng)
         )
     }
 
@@ -133,48 +133,60 @@ private let receiverReport = RTCPPacket.receiverReport(RTCPReceiverReport(ssrc: 
     private static let text = byteArray(upTo: 40)
 
     private static let packet = TestGen<RTCPPacket> { rng in
-        let blocks = block.array(ofCount: TestGen<Int>.int(in: 0...3)).run(&rng)
-        return switch TestGen<Int>.int(in: 0...5).run(&rng) {
+        let blocks = block.array(ofCount: TestGen<Int>.int(in: 0...3)).runInPlace(&rng)
+        return switch TestGen<Int>.int(in: 0...5).runInPlace(&rng) {
         case 0:
             .senderReport(RTCPSenderReport(
-                ssrc: word.run(&rng),
-                ntpTimestamp: NTPTimestamp(seconds: word.run(&rng), fraction: word.run(&rng)),
-                rtpTimestamp: word.run(&rng),
-                packetCount: word.run(&rng),
-                octetCount: word.run(&rng),
+                ssrc: word.runInPlace(&rng),
+                ntpTimestamp: NTPTimestamp(seconds: word.runInPlace(&rng), fraction: word.runInPlace(&rng)),
+                rtpTimestamp: word.runInPlace(&rng),
+                packetCount: word.runInPlace(&rng),
+                octetCount: word.runInPlace(&rng),
                 reports: blocks,
-                extensions: words.run(&rng)
+                extensions: words.runInPlace(&rng)
             ))
         case 1:
-            .receiverReport(RTCPReceiverReport(ssrc: word.run(&rng), reports: blocks, extensions: words.run(&rng)))
+            .receiverReport(RTCPReceiverReport(ssrc: word.runInPlace(&rng), reports: blocks, extensions: words.runInPlace(&rng)))
         case 2:
             .sourceDescription(TestGen<RTCPSourceDescription> { rng in
                 RTCPSourceDescription(
-                    source: word.run(&rng),
+                    source: word.runInPlace(&rng),
                     items: TestGen<RTCPSourceDescriptionItem> { rng in
-                        RTCPSourceDescriptionItem(type: byte.run(&rng) | 1, value: text.run(&rng))
-                    }.array(ofCount: TestGen<Int>.int(in: 0...3)).run(&rng)
+                        RTCPSourceDescriptionItem(type: byte.runInPlace(&rng) | 1, value: text.runInPlace(&rng))
+                    }.array(ofCount: TestGen<Int>.int(in: 0...3)).runInPlace(&rng)
                 )
-            }.array(ofCount: TestGen<Int>.int(in: 0...3)).run(&rng))
+            }.array(ofCount: TestGen<Int>.int(in: 0...3)).runInPlace(&rng))
         case 3:
-            .goodbye(RTCPGoodbye(sources: word.array(ofCount: TestGen<Int>.int(in: 0...3)).run(&rng), reason: text.optional().run(&rng)))
+            .goodbye(RTCPGoodbye(
+                sources: word.array(ofCount: TestGen<Int>.int(in: 0...3)).runInPlace(&rng),
+                reason: text.optional().runInPlace(&rng)
+            ))
         case 4:
-            .application(RTCPApplication(subtype: byte.run(&rng) & 0x1F, ssrc: word.run(&rng), name: word.run(&rng), data: words.run(&rng)))
+            .application(RTCPApplication(
+                subtype: byte.runInPlace(&rng) & 0x1F,
+                ssrc: word.runInPlace(&rng),
+                name: word.runInPlace(&rng),
+                data: words.runInPlace(&rng)
+            ))
         default:
-            .other(RTCPUnknownPacket(packetType: 205 + byte.run(&rng) % 40, count: byte.run(&rng) & 0x1F, body: words.run(&rng)))
+            .other(RTCPUnknownPacket(
+                packetType: 205 + byte.runInPlace(&rng) % 40,
+                count: byte.runInPlace(&rng) & 0x1F,
+                body: words.runInPlace(&rng)
+            ))
         }
     }
 
     @Test func everyEncodableCompoundDecodesBackToItself() {
         var rng = SplitMix64(seed: 6_550)
-        let compounds = Self.packet.array(ofCount: TestGen<Int>.int(in: 1...4)).array(ofCount: 500).run(&rng)
+        let compounds = Self.packet.array(ofCount: TestGen<Int>.int(in: 1...4)).array(ofCount: 500).runInPlace(&rng)
         #expect(!compounds.contains { RTCPCodec.encoder.run($0).map(RTCPCodec.decoder.run) != .success(.success($0)) })
     }
 
     @Test func lossWordIsoIsLosslessOnTheWord() {
         var rng = SplitMix64(seed: 24)
         let iso = RTCPCodec.loss
-        #expect(word.array(ofCount: 10_000).run(&rng).allSatisfy { iso.reverseGet(iso.get($0)) == $0 })
+        #expect(word.array(ofCount: 10_000).runInPlace(&rng).allSatisfy { iso.reverseGet(iso.get($0)) == $0 })
     }
 
     @Test func headerBitsIsoIsLosslessForEveryWord() {
@@ -191,7 +203,7 @@ private let receiverReport = RTCPPacket.receiverReport(RTCPReceiverReport(ssrc: 
 
     @Test func countsPacketsAndPayloadOctets() {
         let packets = ffmpegPCMU.compactMap { try? RTPCodec.decoder.run($0).get() }
-        let counted = packets.reduce(RTCPSenderStatistics()) { RTCPSenderStatistics.count($1).runStateful($0).1 }
+        let counted = packets.reduce(RTCPSenderStatistics()) { RTCPSenderStatistics.count($1).run($0).1 }
         #expect(counted == RTCPSenderStatistics(packetCount: 10, octetCount: 400))
         let time = NTPTimestamp(seconds: 1, fraction: 2)
         #expect(counted.senderReport(ssrc: 9, at: time, rtpTimestamp: 3) == RTCPSenderReport(
@@ -206,6 +218,6 @@ private let receiverReport = RTCPPacket.receiverReport(RTCPReceiverReport(ssrc: 
     @Test func countsWrap() {
         let near = RTCPSenderStatistics(packetCount: .max, octetCount: .max - 1)
         let packet = RTPPacket(payloadType: 0, sequenceNumber: 0, timestamp: 0, ssrc: 0, payload: [1, 2, 3])
-        #expect(RTCPSenderStatistics.count(packet).runStateful(near).1 == RTCPSenderStatistics(packetCount: 0, octetCount: 1))
+        #expect(RTCPSenderStatistics.count(packet).run(near).1 == RTCPSenderStatistics(packetCount: 0, octetCount: 1))
     }
 }

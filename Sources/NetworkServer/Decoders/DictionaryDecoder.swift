@@ -3,11 +3,12 @@
 #if canImport(NIOCore)
 import Core
 import Foundation
+import FP
 
-public typealias DictionaryDecoder<Output: Decodable> = Convert<[String: String], Output, DecodingError>
+public typealias DictionaryDecoder<Output: Decodable & Sendable> = Convert<[String: String], Output, DecodingError>
 
 public protocol DictionaryDecoderFactory {
-    func dictionaryDecoder<Output: Decodable>(for type: Output.Type) -> DictionaryDecoder<Output>
+    func dictionaryDecoder<Output: Decodable & Sendable>(for type: Output.Type) -> DictionaryDecoder<Output>
 }
 
 public protocol HasDictionaryDecoderFactory {
@@ -15,7 +16,7 @@ public protocol HasDictionaryDecoderFactory {
 }
 
 extension StringKeyValueDecoder: DictionaryDecoderFactory {
-    public func dictionaryDecoder<Output: Decodable>(for type: Output.Type = Output.self) -> DictionaryDecoder<Output> {
+    public func dictionaryDecoder<Output: Decodable & Sendable>(for type: Output.Type = Output.self) -> DictionaryDecoder<Output> {
         Convert { data in
             Result { try Output(from: StringKeyValueDecoder(params: data)) }
                 .mapError {

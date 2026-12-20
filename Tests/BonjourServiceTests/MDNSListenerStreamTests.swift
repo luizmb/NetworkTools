@@ -91,7 +91,7 @@ private func label(_ event: BonjourListenEvent) -> String {
             },
             configuration: fast
         )
-        .runReader(world)
+        .run(world)
         .handleEvents(receiveOutput: { if case .registered = $0 { stop.yield(()) } })
         .map(label)
         .collect()

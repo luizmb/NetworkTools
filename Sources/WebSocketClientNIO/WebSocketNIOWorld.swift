@@ -53,7 +53,7 @@ final class GeneratorBox: @unchecked Sendable {
     }
 
     func run<A>(_ gen: Gen<AnyRandomNumberGenerator, A>) -> A {
-        lock.withLock { gen.run(&generator) }
+        lock.withLock { gen.runInPlace(&generator) }
     }
 
     var maskingKey: WebSocketMaskingKey {

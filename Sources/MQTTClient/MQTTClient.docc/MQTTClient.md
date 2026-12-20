@@ -24,12 +24,12 @@ events out, the world injected through `Reader`:
 
 ```swift
 let world = ClientWorld(
-    transport: Transport.nwConnection(host: "192.168.1.20", port: 1883, parameters: .tcp).runReader(NWWorld(queue: queue)),
+    transport: Transport.nwConnection(host: "192.168.1.20", port: 1883, parameters: .tcp).run(NWWorld(queue: queue)),
     clock: { .monotonicTicks(every: .milliseconds(250), clock: ContinuousClock()) }
 )
 
 let events: Publisher<ClientEvent, ClientError> =
-    MQTTClient.session(options, requests: requests).runReader(world)
+    MQTTClient.session(options, requests: requests).run(world)
 ```
 
 Nothing happens until `events` is subscribed — typically by a SwiftRex effect, which turns each

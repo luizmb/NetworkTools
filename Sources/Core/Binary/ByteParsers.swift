@@ -21,14 +21,14 @@ public enum ByteParsers {
         _ parser: ByteParser<A, E>,
         errors: Prism<E, BinaryParseError>
     ) -> ByteParser<A, E> {
-        ByteParser<A, E>(Stateful { input in
+        ByteParser<A, E> { input in
             guard count >= 0, input.count >= count else {
                 return .failure(errors.review(.unexpectedEnd(needed: count, offset: input.startIndex)))
             }
             let region = input.prefix(count)
             input = input.dropFirst(count)
             return parser.parseAll(region, errors: errors)
-        })
+        }
     }
 
     /// Runs `parser` repeatedly until the input is exhausted.
@@ -44,11 +44,11 @@ public enum ByteParsers {
         _ parser: ByteParser<A, E>,
         errors: Prism<E, BinaryParseError>
     ) -> ByteParser<[A], E> {
-        ByteParser<[A], E>(Stateful { input in
+        ByteParser<[A], E> { input in
             var values: [A] = []
             while !input.isEmpty {
                 let before = input.startIndex
-                switch parser.rawValue.run(&input) {
+                switch parser.parse(&input) {
                 case let .success(value) where input.startIndex > before:
                     values.append(value)
                 case .success:
@@ -58,7 +58,7 @@ public enum ByteParsers {
                 }
             }
             return .success(values)
-        })
+        }
     }
 
     /// Runs `parser` exactly `count` times.

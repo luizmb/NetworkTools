@@ -23,7 +23,7 @@ private func encode(_ messages: [SSEMessage]) -> String {
 
     @Test func idsBelongToTheirBlockAndTheLastOneIsKept() {
         let text = ": test stream\n\ndata: first event\nid: 1\n\ndata:second event\nid\n\ndata:  third event\n\n"
-        let (messages, state) = SSECodec.feed(Array(text.utf8)).runStateful(SSEDecoderState())
+        let (messages, state) = SSECodec.feed(Array(text.utf8)).run(SSEDecoderState())
         #expect(messages == [
             .comment("test stream"),
             .event(ServerSentEvent(data: "first event", id: "1")),
@@ -71,7 +71,7 @@ private func encode(_ messages: [SSEMessage]) -> String {
     }
 
     @Test func anUnfinishedBlockWaitsInTheState() {
-        let (messages, state) = SSECodec.feed(Array("data: half".utf8)).runStateful(SSEDecoderState())
+        let (messages, state) = SSECodec.feed(Array("data: half".utf8)).run(SSEDecoderState())
         #expect(messages.isEmpty)
         #expect(state.partialLine == Array("data: half".utf8))
     }
@@ -101,16 +101,16 @@ private let text = TestGen<String>.string(of: character, count: TestGen<Int>.int
 /// Messages the encoder accepts and the decoder gives back unchanged: a comment's line breaks make
 /// several comments, so comments are single lines.
 private let messages = TestGen<SSEMessage> { rng in
-    switch TestGen<Int>.int(in: 0...5).run(&rng) {
+    switch TestGen<Int>.int(in: 0...5).runInPlace(&rng) {
     case 0:
-        .comment(singleLine.run(&rng))
+        .comment(singleLine.runInPlace(&rng))
     case 1:
-        .retry(milliseconds: TestGen<Int>.int(in: 0...100_000).run(&rng))
+        .retry(milliseconds: TestGen<Int>.int(in: 0...100_000).runInPlace(&rng))
     default:
         .event(ServerSentEvent(
-            event: singleLine.optional().run(&rng),
-            data: text.run(&rng),
-            id: singleLine.map { $0.replacingOccurrences(of: "\0", with: "0") }.optional().run(&rng)
+            event: singleLine.optional().runInPlace(&rng),
+            data: text.runInPlace(&rng),
+            id: singleLine.map { $0.replacingOccurrences(of: "\0", with: "0") }.optional().runInPlace(&rng)
         ))
     }
 }
@@ -119,14 +119,14 @@ private let messages = TestGen<SSEMessage> { rng in
     @Test func encodedStreamsDecodeBackInAnyChunking() {
         var rng = SplitMix64(seed: 9_206)
         for _ in 0..<300 {
-            let sent = messages.array(ofCount: TestGen<Int>.int(in: 0...6)).run(&rng)
+            let sent = messages.array(ofCount: TestGen<Int>.int(in: 0...6)).runInPlace(&rng)
             let bytes = Array(encode(sent).utf8)
-            let cuts = TestGen<Int>.int(in: 1...7).array(ofCount: bytes.count).run(&rng)
+            let cuts = TestGen<Int>.int(in: 1...7).array(ofCount: bytes.count).runInPlace(&rng)
             let chunks = cuts.reduce((chunks: [[UInt8]](), rest: bytes[...])) { acc, cut in
                 (chunks: acc.chunks + (acc.rest.isEmpty ? [] : [Array(acc.rest.prefix(cut))]), rest: acc.rest.dropFirst(cut))
             }.chunks
             let received = chunks.reduce((messages: [SSEMessage](), state: SSEDecoderState())) { acc, chunk in
-                let (new, state) = SSECodec.feed(chunk).runStateful(acc.state)
+                let (new, state) = SSECodec.feed(chunk).run(acc.state)
                 return (acc.messages + new, state)
             }.messages
             #expect(received == sent)

@@ -59,7 +59,7 @@ public enum BrokerMachine {
         _ state: inout BrokerState
     ) -> [BrokerCommand] {
         guard var link = state.links[id] else { return [] }
-        let (decoded, stream) = PacketStream.feed(bytes).runStateful(link.stream)
+        let (decoded, stream) = PacketStream.feed(bytes).run(link.stream)
         link.stream = stream
         link.lastReceived = state.now
         state.links[id] = link

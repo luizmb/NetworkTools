@@ -21,7 +21,7 @@ public enum SDPDecodingError: Error, Sendable, Hashable {
 public enum SDPCodec {
     /// Decodes a description. Lines may end in CRLF or a bare LF; empty lines are skipped.
     public static let decoder: Convert<String, SessionDescription, SDPDecodingError> =
-        Convert(SDPWire.lines) >>> Convert { lines in SDPWire.session.rawValue.runStateful(lines[...]).0 }
+        Convert(SDPWire.lines) >>> Convert { lines in SDPWire.session.run(lines[...]).result }
 
     /// Encodes a description, each line ending in CRLF, in the order the model holds them.
     public static let encoder: Convert<SessionDescription, String, Never> = SDPWriter.session
@@ -35,7 +35,7 @@ struct SDPLine: Sendable {
 }
 
 /// A parser over the description's lines: the same state-and-failure monad as `ByteParser`.
-typealias SDPParser<A> = StatefulTResult<ArraySlice<SDPLine>, SDPDecodingError, A>
+typealias SDPParser<A: Sendable> = Parser<ArraySlice<SDPLine>, SDPDecodingError, A>
 
 enum SDPWire {
     static func lines(_ text: String) -> Result<[SDPLine], SDPDecodingError> {
@@ -60,40 +60,40 @@ enum SDPWire {
 
     /// The next line, which must be of `type`.
     static func required(_ type: Character) -> SDPParser<SDPLine> {
-        SDPParser<SDPLine>(Stateful { input in
+        SDPParser<SDPLine> { input in
             guard let next = input.first else { return .failure(.unexpectedEnd(missing: type)) }
             guard next.type == type else { return .failure(.missing(type: type, line: next.number)) }
             input = input.dropFirst()
             return .success(next)
-        })
+        }
     }
 
     /// Every next line `predicate` accepts, each parsed with `parser`.
     static func many<A: Sendable>(while predicate: @escaping @Sendable (SDPLine) -> Bool, _ parser: SDPParser<A>) -> SDPParser<[A]> {
-        SDPParser<[A]>(Stateful { input in
+        SDPParser<[A]> { input in
             var values: [A] = []
             while let next = input.first, predicate(next) {
-                switch parser.rawValue.run(&input) {
+                switch parser.parse(&input) {
                 case let .success(value): values.append(value)
                 case let .failure(error): return .failure(error)
                 }
             }
             return .success(values)
-        })
+        }
     }
 
     /// Succeeds when every line has been read.
-    static let end = SDPParser<Void>(Stateful { input in
+    static let end = SDPParser<Void> { input in
         input.first.map { .failure(.unexpectedLine(type: $0.type, line: $0.number)) } ?? .success(())
-    })
+    }
 
     /// The next line, read with a value parser.
     static func value<A: Sendable>(_ type: Character, _ read: @escaping @Sendable (String) -> A?) -> SDPParser<A> {
-        SDPParser<A>(Stateful { input in
-            required(type).rawValue.run(&input).flatMap { line in
+        SDPParser<A> { input in
+            required(type).parse(&input).flatMap { line in
                 read(line.value).map(Result.success) ?? .failure(.invalidValue(type: type, line: line.number))
             }
-        })
+        }
     }
 
     // MARK: Sections
@@ -110,11 +110,11 @@ enum SDPWire {
     static let mediaSection: SDPParser<SDPMedia> =
         curry(media) <£> value("m", mediaLine) <*> many(while: { $0.type != "m" }, field)
 
-    static let field = SDPParser<SDPField>(Stateful { input in
+    static let field = SDPParser<SDPField> { input in
         guard let next = input.first else { return .failure(.unexpectedEnd(missing: "a")) }
         input = input.dropFirst()
         return fieldValue(next.type, next.value).map(Result.success) ?? .failure(.invalidValue(type: next.type, line: next.number))
-    })
+    }
 
     // MARK: Values
 

@@ -23,16 +23,16 @@ Not to be confused with the `PTP` target, which is IEEE 1588 time sync.
   `SonyCamera` is a driver.
 
 ```swift
-let world = PTPIPWorld(transport: TCPTransport.nio.runReader(tcpWorld), entropy: entropy)
+let world = PTPIPWorld(transport: TCPTransport.nio.run(tcpWorld), entropy: entropy)
 
 PTPIPIdentity.generate(name: "PhotoCulling")      // a GUID drawn from the world's random numbers
-    .runReader(world)                             // Publisher<PTPIPIdentity, Never>
+    .run(world)                             // Publisher<PTPIPIdentity, Never>
 
 PTPIP.session(to: camera, identity: identity, operations: .sequence([
     PTPIPOperation(code: .openSession, parameters: [1]),
     PTPIPOperation(code: .getDeviceInfo),
 ]))
-.runReader(world)                                 // Publisher<PTPIPSessionEvent, PTPIPError>
+.run(world)                                 // Publisher<PTPIPSessionEvent, PTPIPError>
 ```
 
 ## Topics

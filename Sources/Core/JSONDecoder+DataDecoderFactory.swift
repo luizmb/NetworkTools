@@ -3,17 +3,7 @@
 import Foundation
 import FP
 
-public typealias DataDecoder<Output: Decodable> = Convert<Data, Output, DecodingError>
-
-public protocol DataDecoderFactory {
-    func dataDecoder<Output: Decodable>(for type: Output.Type) -> DataDecoder<Output>
-}
-
-public protocol HasDataDecoderFactory {
-    var dataDecoderFactory: DataDecoderFactory { get }
-}
-
-extension JSONDecoder: DataDecoderFactory {
+extension JSONDecoder: @retroactive DataDecoderFactory {
     public func dataDecoder<Output: Decodable>(for type: Output.Type = Output.self) -> DataDecoder<Output> {
         Convert { [self] data in
             Result { try decode(type, from: data) }

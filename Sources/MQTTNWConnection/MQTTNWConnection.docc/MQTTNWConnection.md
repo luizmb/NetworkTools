@@ -9,8 +9,8 @@ on, which the application supplies at its boundary:
 
 ```swift
 let world = NWWorld(queue: DispatchQueue(label: "mqtt"))
-let transport = Transport.nwConnection(host: "192.168.1.20", port: 1883, parameters: .tcp).runReader(world)
-let listener = Listener.nwListener(port: 1883, parameters: .tcp).runReader(world)   // Publisher<BoundListener, …>
+let transport = Transport.nwConnection(host: "192.168.1.20", port: 1883, parameters: .tcp).run(world)
+let listener = Listener.nwListener(port: 1883, parameters: .tcp).run(world)   // Publisher<BoundListener, …>
 ```
 
 Each subscription to `connect` opens a new connection and emits once it is ready. A connection

@@ -148,7 +148,7 @@ public enum RTSPClientMachine {
                 return [.fail(.decoding(error))]
             case let .success(framed):
                 state = state.with(buffer: framed.rest)
-                let commands = framed.messages.flatMap { message in deliver(message).run(&state) }
+                let commands = framed.messages.flatMap { message in deliver(message).runInPlace(&state) }
                 let done = state.requestsFinished && state.pending.isEmpty && !commands.contains { $0.isFailure }
                 return commands + (done ? [.finish] : [])
             }

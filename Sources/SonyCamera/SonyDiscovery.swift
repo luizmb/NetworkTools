@@ -44,7 +44,7 @@ public extension SonyDiscovery<SonyDiscoveryEvent, Never> {
             bonjourSightings(world)
                 .merge(with: usbSightings(world, name: name, timeout: probeTimeout))
                 .scan((found: [SonyDiscoveredCamera](), events: [SonyDiscoveryEvent]())) { fold, sighting in
-                    let (events, found) = SonyDiscoveryMachine.events(sighting).runStateful(fold.found)
+                    let (events, found) = SonyDiscoveryMachine.events(sighting).run(fold.found)
                     return (found: found, events: events)
                 }
                 .flatMap { Publisher<SonyDiscoveryEvent, Never>.sequence($0.events) }
@@ -54,9 +54,10 @@ public extension SonyDiscovery<SonyDiscoveryEvent, Never> {
     /// Bonjour's `_ptp._tcp` services, resolved to an address.
     internal static func bonjourSightings(_ world: SonyDiscoveryWorld) -> Publisher<SonyDiscoverySighting, Never> {
         Bonjour.browse(serviceType: "_ptp._tcp")
-            .runReader(world.bonjour)
+            .run(world.bonjour)
             .tryCatch { _ in Publisher<BonjourBrowseEvent, Never>.empty() }
-            .flatMap { event -> Publisher<SonyDiscoverySighting, Never> in
+            // Merged: each resolve may wait for its timeout, and must not hold up the next camera.
+            .mergeMap { event -> Publisher<SonyDiscoverySighting, Never> in
                 switch event {
                 case let .found(service),
                      let .updated(_, service): resolved(service, world)
@@ -70,7 +71,7 @@ public extension SonyDiscovery<SonyDiscoveryEvent, Never> {
         _ world: SonyDiscoveryWorld
     ) -> Publisher<SonyDiscoverySighting, Never> {
         Bonjour.resolve(service)
-            .runReader(world.bonjour)
+            .run(world.bonjour)
             .tryCatch { _ in Publisher<ResolvedServiceInfo, Never>.empty() }
             .compactMap { info in
                 (info.ips.first ?? info.host).map { host in
@@ -88,10 +89,11 @@ public extension SonyDiscovery<SonyDiscoveryEvent, Never> {
     ) -> Publisher<SonyDiscoverySighting, Never> {
         world.usbInterfaces
             .scan((seen: Set<SonyUSBInterface>(), added: [SonyUSBInterface](), removed: [SonyUSBInterface]())) { fold, current in
-                let (change, seen) = SonyDiscoveryMachine.changes(current).runStateful(fold.seen)
+                let (change, seen) = SonyDiscoveryMachine.changes(current).run(fold.seen)
                 return (seen: seen, added: change.added, removed: change.removed)
             }
-            .flatMap { change in
+            // Merged: a probe may wait for its timeout, and must not hold up later interface changes.
+            .mergeMap { change in
                 let gone = Publisher<SonyDiscoverySighting, Never>.sequence(change.removed.map { .interfaceGone(name: $0.name) })
                 let probes = change.added.flatMap { interface in
                     SonyDiscoveryMachine.candidates(for: interface).map { host in
@@ -112,11 +114,11 @@ public extension SonyDiscovery<SonyDiscoveryEvent, Never> {
     ) -> Publisher<SonyDiscoverySighting, Never> {
         let endpoint = TCPEndpoint(host: host, port: ptpIPPort)
         return PTPIPIdentity.generate(name: name)
-            .runReader(world.ptpip)
+            .run(world.ptpip)
             .setFailureType(to: PTPIPError.self)
-            .flatMap(maxPublishers: 1) { identity in
+            .flatMap { identity in
                 PTPIP.session(to: endpoint, identity: identity, operations: .empty())
-                    .runReader(world.ptpip)
+                    .run(world.ptpip)
             }
             .compactMap(\.opened)
             .first()

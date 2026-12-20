@@ -14,8 +14,8 @@ timestamp on, so its datagrams are stamped from a clock when they reach the chan
 The transport is a `Reader` over ``UDPPosixWorld``, which the application supplies at its boundary:
 
 ```swift
-let world = UDPPosixWorld(queue: DispatchQueue(label: "udp"), clock: ContinuousClock())
-let transport = UDPTransport.posix.runReader(world)
+let world = UDPPosixWorld(queue: DispatchQueue(label: "udp"), clock: ContinuousClock().eraseToAnyClock())
+let transport = UDPTransport.posix.run(world)
 ```
 
 - **`queue`:** where reads are handled. A dispatch source wakes on it when datagrams are waiting,

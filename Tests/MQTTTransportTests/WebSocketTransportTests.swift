@@ -40,7 +40,7 @@ private func socket(receiving messages: [WebSocketMessage], recording sent: Sent
             Opened.just(socket(receiving: [.data(Data([0x20, 0x02])), .data(Data([0x00, 0x00]))], recording: sent))
         }
         let chunks = await transport.connect()
-            .flatMap(maxPublishers: 1, \.receive)
+            .flatMap(\.receive)
             .collect()
             .firstResultTask()
             .run()
@@ -51,7 +51,7 @@ private func socket(receiving messages: [WebSocketMessage], recording sent: Sent
         let sent = SentFrames()
         let transport = Transport.webSocket { Opened.just(socket(receiving: [.text("hi")], recording: sent)) }
         let chunks = await transport.connect()
-            .flatMap(maxPublishers: 1, \.receive)
+            .flatMap(\.receive)
             .collect()
             .firstResultTask()
             .run()
@@ -62,7 +62,7 @@ private func socket(receiving messages: [WebSocketMessage], recording sent: Sent
         let sent = SentFrames()
         let transport = Transport.webSocket { Opened.just(socket(receiving: [], recording: sent)) }
         _ = await transport.connect()
-            .flatMap(maxPublishers: 1) { $0.send([0xC0, 0x00]) }
+            .flatMap { $0.send([0xC0, 0x00]) }
             .firstResultTask()
             .run()
         #expect(sent.all == [.data(Data([0xC0, 0x00]))])

@@ -13,7 +13,7 @@ import FP
 /// ```swift
 /// let (packets, stream) = PacketStream(version: .v5, maximumPacketSize: 1 << 20)
 ///     .feed(chunk)
-///     .runStateful(stream)
+///     .run(stream)
 /// ```
 public struct PacketStream: Sendable, Hashable {
     /// The version packets are decoded with.

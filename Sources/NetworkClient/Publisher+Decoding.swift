@@ -2,6 +2,7 @@
 
 import Core
 import Foundation
+import FP
 import ReactiveConcurrency
 
 public extension Publisher where Output == Data, Failure == HTTPError {

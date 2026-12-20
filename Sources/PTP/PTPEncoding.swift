@@ -120,9 +120,3 @@ public enum PTPWriter {
             .run(tlv)
     }
 }
-
-extension Convert {
-    func guarded(_ check: @escaping @Sendable (Input) -> Failure?) -> Convert {
-        Convert { input in check(input).map(Result.failure) ?? run(input) }
-    }
-}

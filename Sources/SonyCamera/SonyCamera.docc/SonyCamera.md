@@ -24,9 +24,9 @@ PTPIP.session(
     commands: Publisher.sequence([.startLiveView, .captureAndDownload])
         .merge(with: SonyCommand.liveViewTicks(every: .milliseconds(33), clock: clock))
 )
-.runReader(ptpipWorld)                        // Publisher<SonyEvent, PTPIPError>
+.run(ptpipWorld)                        // Publisher<SonyEvent, PTPIPError>
 
-SonyDiscovery.discover().runReader(world)     // Publisher<SonyDiscoveryEvent, Never>
+SonyDiscovery.discover().run(world)     // Publisher<SonyDiscoveryEvent, Never>
 ```
 
 ## Topics

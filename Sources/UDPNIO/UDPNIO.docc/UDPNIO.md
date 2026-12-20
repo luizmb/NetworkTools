@@ -8,8 +8,8 @@ The transport is a `Reader` over ``UDPNIOWorld``: the event loop group, which th
 and the clock that stamps received datagrams, both supplied at the application's boundary:
 
 ```swift
-let world = UDPNIOWorld(group: MultiThreadedEventLoopGroup(numberOfThreads: 1), clock: ContinuousClock())
-let transport = UDPTransport.nio.runReader(world)
+let world = UDPNIOWorld(group: MultiThreadedEventLoopGroup(numberOfThreads: 1), clock: ContinuousClock().eraseToAnyClock())
+let transport = UDPTransport.nio.run(world)
 ```
 
 Binding sets `SO_REUSEADDR` (and `SO_REUSEPORT`) when asked, so several processes can share a port

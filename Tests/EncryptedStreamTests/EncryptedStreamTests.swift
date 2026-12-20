@@ -34,14 +34,14 @@ private func hex(_ text: String) -> [UInt8] {
     }
 
     @Test func aFrameIsTheLengthCiphertextAndTagWithTheLengthAsAdditionalData() {
-        let (sealed, counter) = EncryptedFraming.seal([0xAA, 0xBB, 0xCC], key: [], cipher: transparent).runStateful(5)
+        let (sealed, counter) = EncryptedFraming.seal([0xAA, 0xBB, 0xCC], key: [], cipher: transparent).run(5)
         #expect(sealed == .success([0x03, 0x00] + [0xAA, 0xBB, 0xCC] + EncryptedFraming.nonce(5) + [0x03, 0x00, 0, 0]))
         #expect(counter == 6)
     }
 
     @Test func plaintextIsCutInto1024ByteFramesWithConsecutiveCounters() throws {
         let plaintext = (0 ..< 2_500).map { UInt8(truncatingIfNeeded: $0) }
-        let (sealed, counter) = EncryptedFraming.seal(plaintext, key: [], cipher: transparent).runStateful(0)
+        let (sealed, counter) = EncryptedFraming.seal(plaintext, key: [], cipher: transparent).run(0)
         let bytes = try sealed.get()
         #expect(counter == 3)
         #expect(bytes.count == 2_500 + 3 * (2 + 16))
@@ -52,21 +52,21 @@ private func hex(_ text: String) -> [UInt8] {
     }
 
     @Test func emptyPlaintextSendsNothing() {
-        let (sealed, counter) = EncryptedFraming.seal([], key: [], cipher: transparent).runStateful(0)
+        let (sealed, counter) = EncryptedFraming.seal([], key: [], cipher: transparent).run(0)
         #expect(sealed == .success([]))
         #expect(counter == 0)
     }
 
     @Test func framesOpenAcrossAnyChunking() throws {
         let plaintext = (0 ..< 3_000).map { UInt8(truncatingIfNeeded: $0 * 7) }
-        let sealed = try EncryptedFraming.seal(plaintext, key: [], cipher: transparent).runStateful(0).0.get()
+        let sealed = try EncryptedFraming.seal(plaintext, key: [], cipher: transparent).run(0).0.get()
         for size in [1, 2, 17, 1_000, 5_000] {
             let chunks = stride(from: 0, to: sealed.count, by: size).map { Array(sealed[$0 ..< min($0 + size, sealed.count)]) }
             let (opened, state) = chunks.reduce((
                 Result<[UInt8], EncryptedStreamError>.success([]),
                 InboundFrames(counter: 0, buffer: [])
             )) { fold, chunk in
-                let (more, state) = EncryptedFraming.open(chunk, key: [], cipher: transparent).runStateful(fold.1)
+                let (more, state) = EncryptedFraming.open(chunk, key: [], cipher: transparent).run(fold.1)
                 return (fold.0.flatMap { all in more.map { all + $0 } }, state)
             }
             #expect(opened == .success(plaintext))
@@ -75,19 +75,19 @@ private func hex(_ text: String) -> [UInt8] {
     }
 
     @Test func aFrameFromTheWrongCounterFailsAuthentication() throws {
-        let sealed = try EncryptedFraming.seal([1, 2, 3], key: [], cipher: transparent).runStateful(0).0.get()
-        let (opened, _) = EncryptedFraming.open(sealed, key: [], cipher: transparent).runStateful(InboundFrames(counter: 1, buffer: []))
+        let sealed = try EncryptedFraming.seal([1, 2, 3], key: [], cipher: transparent).run(0).0.get()
+        let (opened, _) = EncryptedFraming.open(sealed, key: [], cipher: transparent).run(InboundFrames(counter: 1, buffer: []))
         #expect(opened == .failure(.cipher(.authenticationFailed, frame: 1)))
     }
 
     @Test func anOverlongLengthIsRejected() {
         let start = InboundFrames(counter: 0, buffer: [])
-        let (opened, _) = EncryptedFraming.open([0x01, 0x04, 0, 0], key: [], cipher: transparent).runStateful(start)
+        let (opened, _) = EncryptedFraming.open([0x01, 0x04, 0, 0], key: [], cipher: transparent).run(start)
         #expect(opened == .failure(.frameTooLong(1_025)))
     }
 
     @Test func anExhaustedCounterStops() {
-        let (sealed, _) = EncryptedFraming.seal([1], key: [], cipher: transparent).runStateful(.max)
+        let (sealed, _) = EncryptedFraming.seal([1], key: [], cipher: transparent).run(.max)
         #expect(sealed == .failure(.counterExhausted))
     }
 }
@@ -98,17 +98,17 @@ private func hex(_ text: String) -> [UInt8] {
     /// Runs `writes` through one side's layer and the bytes, cut into `chunk`-sized pieces, through
     /// the other side's.
     private func roundTrip(_ writes: [[UInt8]], chunk: Int) -> Result<[UInt8], EncryptedStreamError> {
-        let sender = EncryptedFraming.layer(EncryptedStreamKeys(sending: [1], receiving: [2])).runReader(world)
-        let receiver = EncryptedFraming.layer(EncryptedStreamKeys(sending: [2], receiving: [1])).runReader(world)
+        let sender = EncryptedFraming.layer(EncryptedStreamKeys(sending: [1], receiving: [2])).run(world)
+        let receiver = EncryptedFraming.layer(EncryptedStreamKeys(sending: [2], receiving: [1])).run(world)
         let wire = writes.reduce((bytes: Result<[UInt8], EncryptedStreamError>.success([]), state: sender.initial)) { fold, write in
-            let (sealed, state) = sender.outbound(write).runStateful(fold.state)
+            let (sealed, state) = sender.outbound(write).run(fold.state)
             return (fold.bytes.flatMap { bytes in sealed.map { bytes + $0 } }, state)
         }.bytes
         return wire.flatMap { bytes in
             stride(from: 0, to: bytes.count, by: chunk)
                 .map { Array(bytes[$0 ..< min($0 + chunk, bytes.count)]) }
                 .reduce((opened: Result<[UInt8], EncryptedStreamError>.success([]), state: receiver.initial)) { fold, piece in
-                    let (opened, state) = receiver.inbound(piece).runStateful(fold.state)
+                    let (opened, state) = receiver.inbound(piece).run(fold.state)
                     return (fold.opened.flatMap { done in opened.map { done + $0 } }, state)
                 }.opened
         }
@@ -122,14 +122,14 @@ private func hex(_ text: String) -> [UInt8] {
     }
 
     @Test func theLayerCountsFramesAcrossWrites() {
-        let layer = EncryptedFraming.layer(EncryptedStreamKeys(sending: [], receiving: [])).runReader(world)
-        let (_, state) = (layer.outbound([1]) *> layer.outbound([UInt8](repeating: 0, count: 1_025))).runStateful(layer.initial)
+        let layer = EncryptedFraming.layer(EncryptedStreamKeys(sending: [], receiving: [])).run(world)
+        let (_, state) = (layer.outbound([1]) *> layer.outbound([UInt8](repeating: 0, count: 1_025))).run(layer.initial)
         #expect(state.sending == 3)
         #expect(state.receiving == InboundFrames(counter: 0, buffer: []))
     }
 
     @Test func aBrokenStreamFailsAndReadsAsALostConnection() {
-        let layer = EncryptedFraming.layer(EncryptedStreamKeys(sending: [], receiving: [])).runReader(world)
+        let layer = EncryptedFraming.layer(EncryptedStreamKeys(sending: [], receiving: [])).run(world)
         let opened = layer.inbound([0x05, 0x00] + [UInt8](repeating: 0, count: 21)).eval(layer.initial)
         #expect(opened == .failure(.cipher(.authenticationFailed, frame: 0)))
         #expect(layer.mapError(\.tcpError).inbound([0x05, 0x00] + [UInt8](repeating: 0, count: 21)).eval(layer.initial)
@@ -186,12 +186,12 @@ private let cryptoKit = ChaChaPoly(
     @Test func realFramesRoundTripAndTamperingIsCaught() throws {
         let key = [UInt8](repeating: 0x42, count: 32)
         let plaintext = (0 ..< 2_100).map { UInt8(truncatingIfNeeded: $0) }
-        let sealed = try EncryptedFraming.seal(plaintext, key: key, cipher: cryptoKit).runStateful(0).0.get()
-        #expect(EncryptedFraming.open(sealed, key: key, cipher: cryptoKit).runStateful(InboundFrames(counter: 0, buffer: []))
+        let sealed = try EncryptedFraming.seal(plaintext, key: key, cipher: cryptoKit).run(0).0.get()
+        #expect(EncryptedFraming.open(sealed, key: key, cipher: cryptoKit).run(InboundFrames(counter: 0, buffer: []))
             .0 == .success(plaintext))
         var tampered = sealed
         tampered[10] ^= 0x01
-        #expect(EncryptedFraming.open(tampered, key: key, cipher: cryptoKit).runStateful(InboundFrames(counter: 0, buffer: [])).0
+        #expect(EncryptedFraming.open(tampered, key: key, cipher: cryptoKit).run(InboundFrames(counter: 0, buffer: [])).0
             == .failure(.cipher(.authenticationFailed, frame: 0)))
     }
 }

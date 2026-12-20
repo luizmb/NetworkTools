@@ -35,14 +35,14 @@ private func connect(port: Int, path: String, protocols: [String] = [], group: a
 -> Publisher<WebSocketConnection, WebSocketNIOError> {
     WebSocketConnection
         .nio(host: "127.0.0.1", port: port, path: path, protocols: protocols, maximumMessageSize: 1 << 16, tls: nil)
-        .runReader(WebSocketNIOWorld(group: group, random: SplitMix64(seed: 7)))
+        .run(WebSocketNIOWorld(group: group, random: SplitMix64(seed: 7)))
 }
 
 /// Sends `messages`, then collects what comes back until the server closes the connection.
 private func exchange(_ messages: [WebSocketMessage], port: Int, path: String, group: any EventLoopGroup) async
 -> Result<[WebSocketMessage], WebSocketNIOError>? {
     await connect(port: port, path: path, group: group)
-        .flatMap(maxPublishers: 1) { socket in
+        .flatMap { socket in
             Publisher<WebSocketMessage, WebSocketNIOError> { continuation async throws(WebSocketNIOError) in
                 for message in messages {
                     _ = await socket.send(message).firstResultTask().run()

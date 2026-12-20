@@ -40,11 +40,11 @@ public struct ClientWorld: Sendable {
 ///
 /// ```swift
 /// let world = ClientWorld(
-///     transport: Transport.nwConnection(host: "192.168.1.20", port: 1883, parameters: .tcp).runReader(NWWorld(queue: queue)),
+///     transport: Transport.nwConnection(host: "192.168.1.20", port: 1883, parameters: .tcp).run(NWWorld(queue: queue)),
 ///     clock: { .monotonicTicks(every: .milliseconds(250), clock: ContinuousClock()) }
 /// )
 /// let events: Publisher<ClientEvent, ClientError> =
-///     MQTTClient.session(options, requests: requests).runReader(world)
+///     MQTTClient.session(options, requests: requests).run(world)
 /// ```
 ///
 /// The application supplies its requests as a publisher and gets the session's events back.
@@ -74,6 +74,6 @@ public enum MQTTClient {
             external: Publisher<ClientInput, Never>.just(.start).append(requests.map(ClientInput.request)),
             encodingFailure: ClientError.encoding
         )
-        .contramapEnvironment(get(\ClientWorld.runtime))
+        .contramap(get(\ClientWorld.runtime))
     }
 }

@@ -7,7 +7,7 @@ import Testing
 /// Runs one `next` per payload from `state`, returning the packets and the final state.
 private func send(_ payloads: [[UInt8]], frames: UInt32, from state: RTPSenderState) -> (packets: [RTPPacket], state: RTPSenderState) {
     payloads.reduce((packets: [RTPPacket](), state: state)) { acc, payload in
-        let (packet, next) = RTPSender.next(payload, frames: frames).runStateful(acc.state)
+        let (packet, next) = RTPSender.next(payload, frames: frames).run(acc.state)
         return (packets: acc.packets + [packet], state: next)
     }
 }
@@ -32,12 +32,12 @@ private func send(_ payloads: [[UInt8]], frames: UInt32, from state: RTPSenderSt
 
     @Test func markerIsCarried() {
         let start = RTPSenderState(ssrc: 1, payloadType: 96, sequenceNumber: 0, timestamp: 0)
-        #expect(RTPSender.next([1], frames: 1, marker: true).runStateful(start).0.marker)
+        #expect(RTPSender.next([1], frames: 1, marker: true).run(start).0.marker)
     }
 
     @Test func skipMovesOnlyTheTimestamp() {
         let start = RTPSenderState(ssrc: 1, payloadType: 96, sequenceNumber: 7, timestamp: 100)
-        #expect(RTPSender.skip(frames: 352).runStateful(start).1 == start.with(timestamp: 452))
+        #expect(RTPSender.skip(frames: 352).run(start).1 == start.with(timestamp: 452))
     }
 
     /// SSRC, then sequence number, then timestamp, each from one 64-bit draw.
@@ -45,7 +45,7 @@ private func send(_ payloads: [[UInt8]], frames: UInt32, from state: RTPSenderSt
         var draws = SplitMix64(seed: 42)
         let words = (draws.next(), draws.next(), draws.next())
         var rng = SplitMix64(seed: 42)
-        let state = RTPSenderState.random(payloadType: 96).run(&rng)
+        let state = RTPSenderState.random(payloadType: 96).runInPlace(&rng)
         #expect(state == RTPSenderState(
             ssrc: UInt32(truncatingIfNeeded: words.0),
             payloadType: 96,
@@ -58,7 +58,7 @@ private func send(_ payloads: [[UInt8]], frames: UInt32, from state: RTPSenderSt
         var first = SplitMix64(seed: 1)
         var second = SplitMix64(seed: 2)
         let gen: Gen<SplitMix64, RTPSenderState> = RTPSenderState.random(payloadType: 96)
-        #expect(gen.run(&first) != gen.run(&second))
+        #expect(gen.runInPlace(&first) != gen.runInPlace(&second))
     }
 }
 

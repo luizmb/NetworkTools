@@ -30,9 +30,9 @@ public struct UDPPosixWorld: Sendable {
     /// - Parameters:
     ///   - queue: Where reads are handled.
     ///   - clock: The fallback clock for datagrams the kernel didn't stamp.
-    public init<C: Clock>(queue: DispatchQueue, clock: C) where C.Duration == Duration {
+    public init(queue: DispatchQueue, clock: AnyClock<Duration>) {
         self.queue = queue
-        self.clock = clock.eraseToAnyClock()
+        self.clock = clock
     }
 }
 
@@ -47,8 +47,8 @@ public extension UDPTransport {
     /// moment it is bound, keeping the newest `UDPSocket.bufferLimit`.
     ///
     /// ```swift
-    /// let world = UDPPosixWorld(queue: DispatchQueue(label: "udp"), clock: ContinuousClock())
-    /// let udp = UDPTransport.posix.runReader(world)
+    /// let world = UDPPosixWorld(queue: DispatchQueue(label: "udp"), clock: ContinuousClock().eraseToAnyClock())
+    /// let udp = UDPTransport.posix.run(world)
     /// ```
     static var posix: Reader<UDPPosixWorld, UDPTransport> {
         Reader { world in

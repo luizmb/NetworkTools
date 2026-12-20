@@ -63,7 +63,7 @@ private func send(
     clock: AnyClock<Duration> = TestClock().eraseToAnyClock()
 ) async -> Result<[Either<RTPSendDiagnostic, RTPPacket>], RTPSendError>? {
     await RTPSession.send(Publisher.sequence(media), to: receiver, binding: anyPort, start: start, pacing: pacing)
-        .runReader(RTPWorld(transport: socket.transport, clock: clock))
+        .run(RTPWorld(transport: socket.transport, clock: clock))
         .collect()
         .firstResultTask()
         .run()
@@ -110,7 +110,7 @@ private func send(
     @Test func cancellingClosesTheSocket() async {
         let socket = FakeSocket()
         let first = await RTPSession.send(Publisher.sequence(ffmpegMedia), to: receiver, binding: anyPort, start: ffmpegStart, pacing: nil)
-            .runReader(RTPWorld(transport: socket.transport, clock: TestClock().eraseToAnyClock()))
+            .run(RTPWorld(transport: socket.transport, clock: TestClock().eraseToAnyClock()))
             .first()
             .firstResultTask()
             .run()
@@ -120,7 +120,7 @@ private func send(
 
     @Test func bindFailureEndsTheStream() async {
         let result = await RTPSession.send(Publisher.sequence(ffmpegMedia), to: receiver, binding: anyPort, start: ffmpegStart, pacing: nil)
-            .runReader(RTPWorld(transport: .unavailable, clock: TestClock().eraseToAnyClock()))
+            .run(RTPWorld(transport: .unavailable, clock: TestClock().eraseToAnyClock()))
             .firstResultTask()
             .run()
         #expect(result == .failure(.transport(.bindFailed("this runtime does not open UDP sockets"))))

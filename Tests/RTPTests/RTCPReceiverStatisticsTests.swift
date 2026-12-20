@@ -9,12 +9,12 @@ private func receive(_ sequences: [UInt16], from start: RTCPReceiverStatistics =
     sequences.enumerated().reduce(start) { state, item in
         let tick = UInt32(item.offset) * 160
         let packet = RTPPacket(payloadType: 96, sequenceNumber: item.element, timestamp: tick, ssrc: 7, payload: [])
-        return RTCPReceiverStatistics.received(packet, arrival: tick &+ 1_000).runStateful(state).1
+        return RTCPReceiverStatistics.received(packet, arrival: tick &+ 1_000).run(state).1
     }
 }
 
 private func block(_ state: RTCPReceiverStatistics, at now: Duration = .zero) -> (RTCPReportBlock, RTCPReceiverStatistics) {
-    RTCPReceiverStatistics.reportBlock(ssrc: 7, at: now).runStateful(state)
+    RTCPReceiverStatistics.reportBlock(ssrc: 7, at: now).run(state)
 }
 
 @Suite struct RTCPReceiverStatisticsTests {
@@ -70,7 +70,7 @@ private func block(_ state: RTCPReceiverStatistics, at now: Duration = .zero) ->
         // Two packets on time, then one 32 ticks late: |D| = 32, J = 0 + (32 - 0) / 16 = 2.
         let onTime = receive([100, 101])
         let late = RTPPacket(payloadType: 96, sequenceNumber: 102, timestamp: 320, ssrc: 7, payload: [])
-        let state = RTCPReceiverStatistics.received(late, arrival: 320 + 1_000 + 32).runStateful(onTime).1
+        let state = RTCPReceiverStatistics.received(late, arrival: 320 + 1_000 + 32).run(onTime).1
         #expect(block(state).0.jitter == 2)
     }
 
@@ -82,7 +82,7 @@ private func block(_ state: RTCPReceiverStatistics, at now: Duration = .zero) ->
         let steps = RTCPReceiverStatistics.received(first, arrival: UInt32.max)
             *> RTCPReceiverStatistics.received(second, arrival: UInt32.max &+ 160)
             *> RTCPReceiverStatistics.received(third, arrival: 367)
-        #expect(block(steps.runStateful(RTCPReceiverStatistics()).1).0.jitter == 3) // 48 / 16
+        #expect(block(steps.run(RTCPReceiverStatistics()).1).0.jitter == 3) // 48 / 16
     }
 
     @Test func lastSenderReportAndItsDelay() {
@@ -93,7 +93,7 @@ private func block(_ state: RTCPReceiverStatistics, at now: Duration = .zero) ->
             packetCount: 0,
             octetCount: 0
         )
-        let state = RTCPReceiverStatistics.senderReport(report, arrival: .seconds(10)).runStateful(receive([1, 2])).1
+        let state = RTCPReceiverStatistics.senderReport(report, arrival: .seconds(10)).run(receive([1, 2])).1
         let (block, _) = block(state, at: .milliseconds(11_500))
         #expect(block.lastSenderReport == 0x0002_0003)
         #expect(block.delaySinceLastSenderReport == 98_304) // 1.5 s in 1/65 536 s

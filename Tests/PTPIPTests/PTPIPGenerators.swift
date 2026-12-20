@@ -28,85 +28,85 @@ let text: TestGen<String> = .string(
     count: TestGen<Int>.int(in: 0...20)
 )
 
-let identity = TestGen<PTPIPIdentity> { rng in PTPIPIdentity(guid: guid.run(&rng), name: text.run(&rng)) }
+let identity = TestGen<PTPIPIdentity> { rng in PTPIPIdentity(guid: guid.runInPlace(&rng), name: text.runInPlace(&rng)) }
 
 /// Any packet the encoder accepts.
 let packets = TestGen<PTPIPPacket> { rng in
-    switch TestGen<Int>.int(in: 0...14).run(&rng) {
-    case 0: .initCommandRequest(identity.run(&rng), protocolVersion: word.run(&rng))
-    case 1: .initCommandAck(connectionNumber: word.run(&rng), identity.run(&rng), protocolVersion: word.run(&rng))
-    case 2: .initEventRequest(connectionNumber: word.run(&rng))
+    switch TestGen<Int>.int(in: 0...14).runInPlace(&rng) {
+    case 0: .initCommandRequest(identity.runInPlace(&rng), protocolVersion: word.runInPlace(&rng))
+    case 1: .initCommandAck(connectionNumber: word.runInPlace(&rng), identity.runInPlace(&rng), protocolVersion: word.runInPlace(&rng))
+    case 2: .initEventRequest(connectionNumber: word.runInPlace(&rng))
     case 3: .initEventAck
-    case 4: .initFail(reason: word.run(&rng))
+    case 4: .initFail(reason: word.runInPlace(&rng))
     case 5:
         .operationRequest(PTPIPOperationRequest(
-            dataPhase: PTPIPDataPhase(rawValue: word.run(&rng)),
-            code: PTPIPOperationCode(rawValue: half.run(&rng)),
-            transactionID: word.run(&rng),
-            parameters: words(upTo: 5).run(&rng)
+            dataPhase: PTPIPDataPhase(rawValue: word.runInPlace(&rng)),
+            code: PTPIPOperationCode(rawValue: half.runInPlace(&rng)),
+            transactionID: word.runInPlace(&rng),
+            parameters: words(upTo: 5).runInPlace(&rng)
         ))
     case 6:
         .operationResponse(PTPIPOperationResponse(
-            code: PTPIPResponseCode(rawValue: half.run(&rng)),
-            transactionID: word.run(&rng),
-            parameters: words(upTo: 5).run(&rng)
+            code: PTPIPResponseCode(rawValue: half.runInPlace(&rng)),
+            transactionID: word.runInPlace(&rng),
+            parameters: words(upTo: 5).runInPlace(&rng)
         ))
     case 7:
         .event(PTPIPEvent(
-            code: PTPIPEventCode(rawValue: half.run(&rng)),
-            transactionID: word.run(&rng),
-            parameters: words(upTo: 3).run(&rng)
+            code: PTPIPEventCode(rawValue: half.runInPlace(&rng)),
+            transactionID: word.runInPlace(&rng),
+            parameters: words(upTo: 3).runInPlace(&rng)
         ))
-    case 8: .startData(transactionID: word.run(&rng), totalLength: TestGen<UInt64>.uint64().run(&rng))
-    case 9: .data(transactionID: word.run(&rng), payload: bytes(upTo: 64).run(&rng))
-    case 10: .cancel(transactionID: word.run(&rng))
-    case 11: .endData(transactionID: word.run(&rng), payload: bytes(upTo: 64).run(&rng))
+    case 8: .startData(transactionID: word.runInPlace(&rng), totalLength: TestGen<UInt64>.uint64().runInPlace(&rng))
+    case 9: .data(transactionID: word.runInPlace(&rng), payload: bytes(upTo: 64).runInPlace(&rng))
+    case 10: .cancel(transactionID: word.runInPlace(&rng))
+    case 11: .endData(transactionID: word.runInPlace(&rng), payload: bytes(upTo: 64).runInPlace(&rng))
     case 12: .probeRequest
     case 13: .probeResponse
-    default: .other(type: PTPIPPacketType(rawValue: 0x1000 | word.run(&rng)), payload: bytes(upTo: 32).run(&rng))
+    default: .other(type: PTPIPPacketType(rawValue: 0x1000 | word.runInPlace(&rng)), payload: bytes(upTo: 32).runInPlace(&rng))
     }
 }
 
 let deviceInfos = TestGen<PTPIPDeviceInfo> { rng in
     PTPIPDeviceInfo(
-        standardVersion: half.run(&rng),
-        vendorExtensionID: word.run(&rng),
-        vendorExtensionVersion: half.run(&rng),
-        vendorExtensionDescription: text.run(&rng),
-        functionalMode: half.run(&rng),
-        operationsSupported: half.map(PTPIPOperationCode.init(rawValue:)).array(ofCount: TestGen<Int>.int(in: 0...30)).run(&rng),
-        eventsSupported: half.map(PTPIPEventCode.init(rawValue:)).array(ofCount: TestGen<Int>.int(in: 0...10)).run(&rng),
-        devicePropertiesSupported: half.array(ofCount: TestGen<Int>.int(in: 0...30)).run(&rng),
-        captureFormats: half.map(PTPIPObjectFormat.init(rawValue:)).array(ofCount: TestGen<Int>.int(in: 0...4)).run(&rng),
-        imageFormats: half.map(PTPIPObjectFormat.init(rawValue:)).array(ofCount: TestGen<Int>.int(in: 0...4)).run(&rng),
-        manufacturer: text.run(&rng),
-        model: text.run(&rng),
-        deviceVersion: text.run(&rng),
-        serialNumber: text.run(&rng)
+        standardVersion: half.runInPlace(&rng),
+        vendorExtensionID: word.runInPlace(&rng),
+        vendorExtensionVersion: half.runInPlace(&rng),
+        vendorExtensionDescription: text.runInPlace(&rng),
+        functionalMode: half.runInPlace(&rng),
+        operationsSupported: half.map(PTPIPOperationCode.init(rawValue:)).array(ofCount: TestGen<Int>.int(in: 0...30)).runInPlace(&rng),
+        eventsSupported: half.map(PTPIPEventCode.init(rawValue:)).array(ofCount: TestGen<Int>.int(in: 0...10)).runInPlace(&rng),
+        devicePropertiesSupported: half.array(ofCount: TestGen<Int>.int(in: 0...30)).runInPlace(&rng),
+        captureFormats: half.map(PTPIPObjectFormat.init(rawValue:)).array(ofCount: TestGen<Int>.int(in: 0...4)).runInPlace(&rng),
+        imageFormats: half.map(PTPIPObjectFormat.init(rawValue:)).array(ofCount: TestGen<Int>.int(in: 0...4)).runInPlace(&rng),
+        manufacturer: text.runInPlace(&rng),
+        model: text.runInPlace(&rng),
+        deviceVersion: text.runInPlace(&rng),
+        serialNumber: text.runInPlace(&rng)
     )
 }
 
 let objectInfos = TestGen<PTPIPObjectInfo> { rng in
     PTPIPObjectInfo(
-        storageID: word.run(&rng),
-        objectFormat: PTPIPObjectFormat(rawValue: half.run(&rng)),
-        protectionStatus: half.run(&rng),
-        objectCompressedSize: word.run(&rng),
-        thumbFormat: PTPIPObjectFormat(rawValue: half.run(&rng)),
-        thumbCompressedSize: word.run(&rng),
-        thumbPixWidth: word.run(&rng),
-        thumbPixHeight: word.run(&rng),
-        imagePixWidth: word.run(&rng),
-        imagePixHeight: word.run(&rng),
-        imageBitDepth: word.run(&rng),
-        parentObject: word.run(&rng),
-        associationType: half.run(&rng),
-        associationDescription: word.run(&rng),
-        sequenceNumber: word.run(&rng),
-        filename: text.run(&rng),
-        captureDate: text.run(&rng),
-        modificationDate: text.run(&rng),
-        keywords: text.run(&rng)
+        storageID: word.runInPlace(&rng),
+        objectFormat: PTPIPObjectFormat(rawValue: half.runInPlace(&rng)),
+        protectionStatus: half.runInPlace(&rng),
+        objectCompressedSize: word.runInPlace(&rng),
+        thumbFormat: PTPIPObjectFormat(rawValue: half.runInPlace(&rng)),
+        thumbCompressedSize: word.runInPlace(&rng),
+        thumbPixWidth: word.runInPlace(&rng),
+        thumbPixHeight: word.runInPlace(&rng),
+        imagePixWidth: word.runInPlace(&rng),
+        imagePixHeight: word.runInPlace(&rng),
+        imageBitDepth: word.runInPlace(&rng),
+        parentObject: word.runInPlace(&rng),
+        associationType: half.runInPlace(&rng),
+        associationDescription: word.runInPlace(&rng),
+        sequenceNumber: word.runInPlace(&rng),
+        filename: text.runInPlace(&rng),
+        captureDate: text.runInPlace(&rng),
+        modificationDate: text.runInPlace(&rng),
+        keywords: text.runInPlace(&rng)
     )
 }
 

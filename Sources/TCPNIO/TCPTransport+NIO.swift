@@ -27,7 +27,7 @@ public extension TCPTransport {
     /// moment it is open, so nothing is lost before `TCPConnection/receive` is subscribed.
     ///
     /// ```swift
-    /// let tcp = TCPTransport.nio.runReader(TCPNIOWorld(group: MultiThreadedEventLoopGroup(numberOfThreads: 1)))
+    /// let tcp = TCPTransport.nio.run(TCPNIOWorld(group: MultiThreadedEventLoopGroup(numberOfThreads: 1)))
     /// ```
     static var nio: Reader<TCPNIOWorld, TCPTransport> {
         Reader { world in
@@ -45,7 +45,7 @@ public extension TCPListener {
     /// IPv4 on Linux and Apple platforms) and falls back to the IPv4 wildcard where IPv6 is off.
     ///
     /// ```swift
-    /// let listener = TCPListener.nio.runReader(TCPNIOWorld(group: group))
+    /// let listener = TCPListener.nio.run(TCPNIOWorld(group: group))
     /// ```
     static var nio: Reader<TCPNIOWorld, TCPListener> {
         Reader { world in

@@ -57,10 +57,10 @@ private let tlsTicks: @Sendable () -> Publisher<Duration, Never> = {
         let world = NIOWorld(group: group)
         let bound = try await bindNIO(tls: server, group: group)
         let broker = MQTTBroker.serve(BrokerOptions(), policy: .open, publications: .empty())
-            .runReader(BrokerWorld(listener: bound.listener, clock: tlsTicks))
+            .run(BrokerWorld(listener: bound.listener, clock: tlsTicks))
             .sink(receiveCompletion: { _ in }, receiveValue: { _ in })
 
-        let transport = Transport.nio(host: "localhost", port: bound.port, tls: client).runReader(world)
+        let transport = Transport.nio(host: "localhost", port: bound.port, tls: client).run(world)
         let received = try await subscribeAndReceiveRetained(over: transport)
         #expect(received == "secret")
 
@@ -82,12 +82,12 @@ private let tlsTicks: @Sendable () -> Publisher<Duration, Never> = {
         let world = NIOWorld(group: group)
         let bound = try await bindNIO(tls: server, group: group)
         let broker = MQTTBroker.serve(BrokerOptions(), policy: .open, publications: .empty())
-            .runReader(BrokerWorld(listener: bound.listener, clock: tlsTicks))
+            .run(BrokerWorld(listener: bound.listener, clock: tlsTicks))
             .sink(receiveCompletion: { _ in }, receiveValue: { _ in })
 
-        let transport = Transport.nio(host: "localhost", port: bound.port, tls: client).runReader(world)
+        let transport = Transport.nio(host: "localhost", port: bound.port, tls: client).run(world)
         let result = await MQTTClient.session(loopbackOptions, requests: .empty())
-            .runReader(ClientWorld(transport: transport, clock: { .empty() }))
+            .run(ClientWorld(transport: transport, clock: { .empty() }))
             .collect()
             .firstResultTask()
             .run()
@@ -106,7 +106,7 @@ private let tlsTicks: @Sendable () -> Publisher<Duration, Never> = {
         let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
         let bound = try await bindNIOWebSocket(tls: server, group: group)
         let broker = MQTTBroker.serve(BrokerOptions(), policy: .open, publications: .empty())
-            .runReader(BrokerWorld(listener: bound.listener, clock: tlsTicks))
+            .run(BrokerWorld(listener: bound.listener, clock: tlsTicks))
             .sink(receiveCompletion: { _ in }, receiveValue: { _ in })
 
         let transport = Transport.webSocket { secureWebSocket(port: bound.port, tls: client, group: group) }
@@ -151,7 +151,7 @@ private func secureWebSocket(
 ) -> Publisher<WebSocketConnection, WebSocketNIOError> {
     WebSocketConnection
         .nio(host: "localhost", port: port, path: "/mqtt", protocols: ["mqtt"], maximumMessageSize: 1 << 16, tls: tls)
-        .runReader(WebSocketNIOWorld(group: group, random: SplitMix64(seed: 3)))
+        .run(WebSocketNIOWorld(group: group, random: SplitMix64(seed: 3)))
 }
 
 /// Publishes a retained message and subscribes to it in one session; returns the payload received.
@@ -164,7 +164,7 @@ private func subscribeAndReceiveRetained(over transport: Transport) async throws
     ]
     let world = ClientWorld(transport: transport, clock: { .monotonicTicks(every: .milliseconds(20), clock: ContinuousClock()) })
     let result = await MQTTClient.session(loopbackOptions, requests: requests.publisher)
-        .runReader(world)
+        .run(world)
         .compactMap { event -> String? in
             guard case let .message(publish) = event else { return nil }
             return String(bytes: publish.payload, encoding: .utf8)

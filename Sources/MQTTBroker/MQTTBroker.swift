@@ -30,7 +30,7 @@ public struct BrokerWorld: Sendable {
 ///
 /// ```swift
 /// let broker: Publisher<BrokerEvent, BrokerError> =
-///     MQTTBroker.serve(BrokerOptions(), policy: .open, publications: .empty()).runReader(world)
+///     MQTTBroker.serve(BrokerOptions(), policy: .open, publications: .empty()).run(world)
 /// ```
 ///
 /// The protocol is ``BrokerMachine/step(_:)``; this function only plugs it into the shared
@@ -54,6 +54,6 @@ public enum MQTTBroker {
             external: publications.map(BrokerInput.publish),
             encodingFailure: BrokerError.encoding
         )
-        .contramapEnvironment(get(\BrokerWorld.runtime))
+        .contramap(get(\BrokerWorld.runtime))
     }
 }

@@ -63,12 +63,12 @@ private final class Wires: @unchecked Sendable {
         let clock = ContinuousClock().eraseToAnyClock()
         let identity = PTPPortIdentity(clockIdentity: 0xBBBB_BBFF_FEBB_BBBB, portNumber: 1)
         let receiver = PTPSession.clock(PTPTimeReceiverConfiguration(identity: identity))
-            .runReader(PTPWorld(transport: wires.transport(host: "receiver"), clock: clock))
+            .run(PTPWorld(transport: wires.transport(host: "receiver"), clock: clock))
         let transmitter = PTPSession.timeTransmitter(
             PTPTimeTransmitterConfiguration(identity: transmitter, origin: .seconds(1_000)),
             peers: .just(["receiver"])
         )
-        .runReader(PTPWorld(transport: wires.transport(host: "transmitter"), clock: clock))
+        .run(PTPWorld(transport: wires.transport(host: "transmitter"), clock: clock))
         .compactMap { _ in PTPClock?.none }
         let first = await receiver
             .merge(with: transmitter)
@@ -84,7 +84,7 @@ private final class Wires: @unchecked Sendable {
         let wires = Wires()
         let clock = ContinuousClock().eraseToAnyClock()
         let events = PTPSession.timeReceiver(PTPTimeReceiverConfiguration(identity: transmitter))
-            .runReader(PTPWorld(transport: wires.transport(host: "receiver"), clock: clock))
+            .run(PTPWorld(transport: wires.transport(host: "receiver"), clock: clock))
         // Sent before the receiver binds: the network holds it until port 320 opens.
         wires.deliver(Datagram(remote: UDPEndpoint(host: "x", port: 320), payload: [1, 2, 3]), to: UDPEndpoint(host: "receiver", port: 320))
         let first = await events.first().firstResultTask().run()

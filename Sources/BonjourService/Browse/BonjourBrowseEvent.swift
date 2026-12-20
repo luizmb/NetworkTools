@@ -8,7 +8,7 @@ import Foundation
 /// so the type is safe to reference from any platform.
 ///
 /// ```swift
-/// for await result in Bonjour.browse(serviceType: "_myapp._tcp.").runReader(bonjour).values {
+/// for await result in Bonjour.browse(serviceType: "_myapp._tcp.").run(bonjour).values {
 ///     switch result {
 ///     case .success(.found(let info)):
 ///         print("found:", info.name, "txt:", info.txt ?? [:])

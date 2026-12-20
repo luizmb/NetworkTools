@@ -41,7 +41,7 @@ private func clientOptions(_ name: String) -> ClientOptions {
 /// connects first.
 private func roundTrip(bound: BoundListener, transport: Transport) async -> String? {
     let broker = MQTTBroker.serve(BrokerOptions(), policy: .open, publications: .empty())
-        .runReader(BrokerWorld(listener: bound.listener, clock: ticks))
+        .run(BrokerWorld(listener: bound.listener, clock: ticks))
     let running = broker.sink(receiveCompletion: { _ in }, receiveValue: { _ in })
     defer { running.cancel() }
 
@@ -50,8 +50,8 @@ private func roundTrip(bound: BoundListener, transport: Transport) async -> Stri
     let subscribe = ClientRequest.subscribe([Subscription(filter: topicFilter, options: .qos(.atLeastOnce))], properties: [])
     let message = OutgoingMessage(topic: name, payload: Array("hi".utf8), qos: .atLeastOnce, retain: true, properties: [])
     let publish = ClientRequest.publish(message)
-    let subscriber = MQTTClient.session(clientOptions("sub"), requests: [subscribe].publisher).runReader(world)
-    let publisher = MQTTClient.session(clientOptions("pub"), requests: [publish].publisher).runReader(world)
+    let subscriber = MQTTClient.session(clientOptions("sub"), requests: [subscribe].publisher).run(world)
+    let publisher = MQTTClient.session(clientOptions("pub"), requests: [publish].publisher).run(world)
 
     let received = subscriber
         .compactMap { event -> String? in
@@ -83,7 +83,7 @@ private func roundTrip(bound: BoundListener, transport: Transport) async -> Stri
         let transport = Transport.webSocket {
             WebSocketConnection
                 .nio(host: "127.0.0.1", port: bound.port, path: "/mqtt", protocols: ["mqtt"], maximumMessageSize: 1 << 16, tls: nil)
-                .runReader(world)
+                .run(world)
         }
         #expect(await roundTrip(bound: bound, transport: transport) == "hi")
         try await group.shutdownGracefully()
@@ -93,9 +93,9 @@ private func roundTrip(bound: BoundListener, transport: Transport) async -> Stri
     @Test func brokerOverNetworkFramework() async throws {
         let queue = DispatchQueue(label: "nw-broker-test")
         let world = NWWorld(queue: queue)
-        let listening = Listener.nwListener(port: 0, parameters: .tcp).runReader(world)
+        let listening = Listener.nwListener(port: 0, parameters: .tcp).run(world)
         let bound = try #require(try await listening.firstResultTask().run()?.get())
-        let transport = Transport.nwConnection(host: "127.0.0.1", port: UInt16(bound.port), parameters: .tcp).runReader(world)
+        let transport = Transport.nwConnection(host: "127.0.0.1", port: UInt16(bound.port), parameters: .tcp).run(world)
         #expect(await roundTrip(bound: bound, transport: transport) == "hi")
     }
     #endif

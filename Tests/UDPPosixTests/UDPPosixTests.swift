@@ -12,7 +12,9 @@ import UDPPosix
 private let loopback = UDPBinding(host: "127.0.0.1", port: 0, reuseAddress: false, broadcast: false, multicast: nil)
 
 @Suite struct UDPPosixTests {
-    let udp = UDPTransport.posix.runReader(UDPPosixWorld(queue: DispatchQueue(label: "UDPPosixTests"), clock: ContinuousClock()))
+    let udp = UDPTransport.posix.run(
+        UDPPosixWorld(queue: DispatchQueue(label: "UDPPosixTests"), clock: ContinuousClock().eraseToAnyClock())
+    )
 
     private func roundTrip(_ payload: [UInt8]) async -> (datagram: Datagram, senderPort: UInt16)? {
         let result = await udp.bind(loopback)

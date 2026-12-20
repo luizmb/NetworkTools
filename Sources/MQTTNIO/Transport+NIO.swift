@@ -30,8 +30,8 @@ public extension Transport {
     ///
     /// ```swift
     /// let world = NIOWorld(group: MultiThreadedEventLoopGroup(numberOfThreads: 1))
-    /// let plain = Transport.nio(host: "192.168.1.20", port: 1883, tls: nil).runReader(world)
-    /// let secure = Transport.nio(host: "broker.example.com", port: 8883, tls: .makeClientConfiguration()).runReader(world)
+    /// let plain = Transport.nio(host: "192.168.1.20", port: 1883, tls: nil).run(world)
+    /// let secure = Transport.nio(host: "broker.example.com", port: 8883, tls: .makeClientConfiguration()).run(world)
     /// ```
     /// - Parameters:
     ///   - host: The broker's host name or IP address (also the TLS server name).

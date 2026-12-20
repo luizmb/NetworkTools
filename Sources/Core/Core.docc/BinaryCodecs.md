@@ -10,8 +10,8 @@ regions, and lists. `Core` provides those once; protocol targets build their cod
 
 ### Parsing: `ByteParser`
 
-``ByteParser`` is FP's `StatefulTResult` over ``ByteInput`` (an `ArraySlice<UInt8>`), so it is
-already a lawful Functor / Applicative / Monad with every FP operator. `Core` adds the primitives
+`ByteParser<A, E>` is FP's `Parser` over ``ByteInput`` (an `ArraySlice<UInt8>`), so it is already a
+lawful Functor / Applicative / Monad with every FP operator. `Core` adds the primitives
 (``Endianness``-aware integers, LEB128-style variable-length integers, UTF-8, raw bytes) and the
 combinators a parser monad needs: ``ByteParsers/isolate(_:_:errors:)`` for length-delimited regions,
 ``ByteParsers/manyUntilEnd(_:errors:)``, ``ByteParsers/count(_:_:)``, backtracking `<|>`, and
@@ -36,10 +36,12 @@ let byte: ByteParser<UInt8, MQTTDecodingError> = BinaryParser<UInt8>.byte.embed(
 
 ### Encoding: `ByteEncoder`
 
-``ByteEncoder`` is ``Convert`` with `[UInt8]` output. Because `[UInt8]` is a `Monoid`, so is
-`Convert` (whenever its output is a monoid): `lhs <> rhs` runs both on the same input and
+`ByteEncoder<A, E>` is FP's `Convert` (a `ReaderTResult`) with `[UInt8]` output. Because `[UInt8]` is
+a `Monoid`, so is the encoder: `lhs <> rhs` runs both on the same input and
 concatenates the bytes. A record encoder is the `<>` of its field encoders, each `contramap`-ped
-onto its field. Encoders lift into a larger error type with `embed(_:)`, the same way.
+onto its field. Encoders lift into a larger error type with `embed(_:)`, the same way, and
+`Core` adds arrow composition (`>>>`, `<<<`, `andThen`) and `guarded(_:)`, a validation in front of
+an encoder.
 
 ```swift
 typealias Enc<A> = ByteEncoder<A, BinaryEncodeError>
@@ -64,14 +66,12 @@ let point: BinaryParser<Point3D> = BinaryParser.pure(curry(Point3D.init))
 ## Topics
 
 ### Parsing
-- ``ByteParser``
 - ``BinaryParser``
 - ``ByteInput``
 - ``ByteParsers``
 - ``BinaryParseError``
 
 ### Encoding
-- ``ByteEncoder``
 - ``ByteEncoders``
 - ``BinaryEncodeError``
 

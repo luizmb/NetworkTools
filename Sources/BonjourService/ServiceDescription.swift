@@ -29,7 +29,7 @@ public struct ServiceDescription {
     /// Converts a ``BonjourServiceInfo`` to a `ServiceDescription`.
     ///
     /// ```swift
-    /// for await result in Bonjour.browse(serviceType: "_myapp._tcp.").runReader(bonjour).values {
+    /// for await result in Bonjour.browse(serviceType: "_myapp._tcp.").run(bonjour).values {
     ///     if case .success(.found(let info)) = result {
     ///         let desc = ServiceDescription(info)
     ///     }

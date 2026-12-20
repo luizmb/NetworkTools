@@ -77,7 +77,7 @@ private func startWebSocketServer(
 private func open(port: Int, group: any EventLoopGroup) -> Publisher<WebSocketConnection, WebSocketNIOError> {
     WebSocketConnection
         .nio(host: "127.0.0.1", port: port, path: "/mqtt", protocols: ["mqtt"], maximumMessageSize: 1 << 16, tls: nil)
-        .runReader(WebSocketNIOWorld(group: group, random: SplitMix64(seed: 42)))
+        .run(WebSocketNIOWorld(group: group, random: SplitMix64(seed: 42)))
 }
 
 @Suite struct NIOWebSocketTransportTests {
@@ -87,10 +87,10 @@ private func open(port: Int, group: any EventLoopGroup) -> Publisher<WebSocketCo
         let port = try #require(server.localAddress?.port)
 
         let result = await open(port: port, group: group)
-            .flatMap(maxPublishers: 1) { socket in
+            .flatMap { socket in
                 socket.send(.text("hello"))
                     .mapError { WebSocketNIOError.sendFailed(String(describing: $0)) }
-                    .flatMap(maxPublishers: 1) { _ in socket.receive.mapError { WebSocketNIOError.connectionLost(String(describing: $0)) } }
+                    .flatMap { _ in socket.receive.mapError { WebSocketNIOError.connectionLost(String(describing: $0)) } }
                     .prefix(1)
             }
             .firstResultTask()
@@ -107,7 +107,7 @@ private func open(port: Int, group: any EventLoopGroup) -> Publisher<WebSocketCo
         let port = try #require(server.localAddress?.port)
 
         let result = await open(port: port, group: group)
-            .flatMap(maxPublishers: 1) { socket in
+            .flatMap { socket in
                 // WebSocketConnection closes on deinit: keep it alive until the pong arrives.
                 socket.ping
                     .map { withExtendedLifetime(socket) { true } }

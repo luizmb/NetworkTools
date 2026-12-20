@@ -26,7 +26,7 @@ remembers a counter:
 ```swift
 let world = EncryptedStreamWorld(cipher: ChaChaPoly(seal: mySeal, open: myOpen))
 let layer = EncryptedFraming.layer(EncryptedStreamKeys(sending: writeKey, receiving: readKey))
-    .runReader(world)
+    .run(world)
     .mapError(\.tcpError)
 
 RTSPClient.session(to: endpoint, layer: layer, requests: requests)
@@ -38,7 +38,7 @@ AirPlay 2 starts RTSP in plaintext and turns this layer on once `/pair-verify` h
 
 ```swift
 let encrypted: @Sendable (EncryptedStreamKeys) -> ByteStreamLayer<EncryptedStreamState, TCPError> = { keys in
-    EncryptedFraming.layer(keys).runReader(world).mapError { $0.tcpError }
+    EncryptedFraming.layer(keys).run(world).mapError { $0.tcpError }
 }
 RTSPClient.session(
     to: endpoint,

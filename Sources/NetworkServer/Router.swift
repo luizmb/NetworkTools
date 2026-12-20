@@ -37,7 +37,7 @@ public struct Router<Env: Sendable>: Sendable {
 
     public func contramap<World: Sendable>(_ f: @escaping @Sendable (World) -> Env) -> Router<World> {
         Router<World>(routes: routes.map { route in
-            { request in route(request).mapReaderT { $0.contramapEnvironment(f) } }
+            { request in route(request).mapReaderT { $0.contramap(f) } }
         })
     }
 }

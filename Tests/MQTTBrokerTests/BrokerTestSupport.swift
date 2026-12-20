@@ -83,7 +83,7 @@ func run(
 ) -> ([BrokerCommand], BrokerState) {
     let step = BrokerMachine.step(policy)
     return inputs.reduce(([BrokerCommand](), state)) { acc, input in
-        let (commands, next) = step(input).runStateful(acc.1)
+        let (commands, next) = step(input).run(acc.1)
         return (acc.0 + commands, next)
     }
 }

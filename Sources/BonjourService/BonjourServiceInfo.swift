@@ -15,7 +15,7 @@ import Foundation
 /// separate resolution step is required to obtain the IP address and port.
 ///
 /// ```swift
-/// for await result in Bonjour.browse(serviceType: "_myapp._tcp.").runReader(bonjour).values {
+/// for await result in Bonjour.browse(serviceType: "_myapp._tcp.").run(bonjour).values {
 ///     if case .success(.found(let info)) = result {
 ///         print("name:", info.name)
 ///         print("txt:",  info.txt ?? [:])

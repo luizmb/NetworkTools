@@ -24,10 +24,10 @@ public extension Bonjour<ResolvedServiceInfo, Error> {
     ///
     /// ```swift
     /// // Discover a service, resolve its address, then connect via WebSocket
-    /// for await result in Bonjour.browse(serviceType: "_myapp._tcp.").runReader(bonjour).values {
+    /// for await result in Bonjour.browse(serviceType: "_myapp._tcp.").run(bonjour).values {
     ///     guard case .success(.found(let info)) = result else { continue }
     ///
-    ///     switch await Bonjour.resolve(info, timeout: 5).runReader(bonjour).firstResultTask().run() {
+    ///     switch await Bonjour.resolve(info, timeout: 5).run(bonjour).firstResultTask().run() {
     ///     case .success(let resolved)?:
     ///         print("host:", resolved.host ?? "?")
     ///         print("port:", resolved.port ?? 0)

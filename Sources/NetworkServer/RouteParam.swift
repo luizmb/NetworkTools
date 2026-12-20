@@ -3,6 +3,7 @@
 #if canImport(NIOCore)
 import Core
 import Foundation
+import FP
 
 /// Specifies how to decode a typed value from a `[String: String]` dictionary
 /// (URL path params or query string) within environment `Env`.

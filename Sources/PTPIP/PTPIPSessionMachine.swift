@@ -154,7 +154,7 @@ public enum PTPIPSessionMachine {
     static func enqueue(_ operation: PTPIPOperation) -> Step {
         Step { state in
             state.queue.append(operation)
-            return dispatch().run(&state)
+            return dispatch().runInPlace(&state)
         }
     }
 
@@ -173,14 +173,14 @@ public enum PTPIPSessionMachine {
     static func receive(_ bytes: [UInt8], on channel: PTPIPChannel) -> Step {
         Step { state in
             let buffer = channel == .command ? \PTPIPSessionState.commandBuffer : \PTPIPSessionState.eventBuffer
-            let (framed, rest) = PTPIPCodec.frames(bytes).runStateful(state[keyPath: buffer])
+            let (framed, rest) = PTPIPCodec.frames(bytes).run(state[keyPath: buffer])
             state[keyPath: buffer] = rest
             switch framed {
             case let .failure(error):
                 return [.fail(.decoding(channel, error))]
             case let .success(packets):
                 return packets.reduce([PTPIPSessionCommand]()) { commands, packet in
-                    commands.contains(where: \.isTerminal) ? commands : commands + deliver(packet, on: channel).run(&state)
+                    commands.contains(where: \.isTerminal) ? commands : commands + deliver(packet, on: channel).runInPlace(&state)
                 }
             }
         }
@@ -196,7 +196,7 @@ public enum PTPIPSessionMachine {
                 return send(.initEventRequest(connectionNumber: number), on: .event)
             case let (.event, .awaitingEventAck(peer), .initEventAck):
                 state.phase = .open(peer)
-                return [.emit(.opened(peer))] + dispatch().run(&state)
+                return [.emit(.opened(peer))] + dispatch().runInPlace(&state)
             case (.event, .open, .probeRequest):
                 return send(.probeResponse, on: .event)
             case let (.event, .open, .event(event)):
@@ -217,7 +217,7 @@ public enum PTPIPSessionMachine {
                 }
                 state.inFlight = nil
                 let result = PTPIPOperationResult(response: response, data: transaction.data)
-                return [.emit(.completed(transaction.operation, result))] + dispatch().run(&state)
+                return [.emit(.completed(transaction.operation, result))] + dispatch().runInPlace(&state)
             default:
                 return [.fail(.unexpected(channel, packet))]
             }
@@ -233,7 +233,7 @@ public enum PTPIPSessionMachine {
             state.nextTransactionID = id &+ 1
             switch encode(operation, transactionID: id) {
             case let .failure(error):
-                return [.emit(.rejected(operation, error))] + dispatch().run(&state)
+                return [.emit(.rejected(operation, error))] + dispatch().runInPlace(&state)
             case let .success(bytes):
                 state.inFlight = PTPIPTransaction(operation: operation, transactionID: id)
                 return bytes.map { .send(.command, $0) }

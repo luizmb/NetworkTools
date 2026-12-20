@@ -16,7 +16,7 @@ import Foundation
 /// // A command-line tool: its async main doesn't run the main run loop, so give resolves a thread.
 /// let bonjour = BonjourWorld.network(.tcp, queue: .main, runLoop: .thread())
 ///
-/// Bonjour.browse(serviceType: "_airplay._tcp.").runReader(bonjour)
+/// Bonjour.browse(serviceType: "_airplay._tcp.").run(bonjour)
 /// ```
 public struct BonjourWorld: Sendable {
     /// Creates the browser for a service type and domain (`nil` for the default domains).

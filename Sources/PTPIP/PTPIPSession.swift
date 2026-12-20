@@ -57,10 +57,10 @@ public extension PTPIPDriver {
         Reader { world in
             world.transport.connect(endpoint)
                 .mapError { PTPIPError.connection(.command, $0) }
-                .flatMap(maxPublishers: 1) { command in
+                .flatMap { command in
                     world.transport.connect(endpoint)
                         .mapError { PTPIPError.connection(.event, $0) }
-                        .flatMap(maxPublishers: 1) { event in
+                        .flatMap { event in
                             PTPIPRuntime.run(
                                 command: command,
                                 event: event,
@@ -90,11 +90,11 @@ enum PTPIPRuntime {
             .merge(with: received(event, on: .event).map(Input.right))
         return inputs
             .scan((state: initial, commands: [PTPIPDrivenCommand<Output>]())) { fold, input in
-                let (commands, state) = PTPIPDrivenMachine.step(driver, input).runStateful(fold.state)
+                let (commands, state) = PTPIPDrivenMachine.step(driver, input).run(fold.state)
                 return (state: state, commands: commands)
             }
             .setFailureType(to: PTPIPError.self)
-            .flatMap(maxPublishers: 1) { fold in perform(fold.commands, command: command, event: event) }
+            .flatMap { fold in perform(fold.commands, command: command, event: event) }
             .prefix { $0 != nil }
             .compactMap { $0 }
     }
@@ -132,7 +132,7 @@ public extension PTPIPIdentity {
     static func generate(name: String) -> PTPIP<PTPIPIdentity, Never> {
         Reader { world in
             world.entropy.first().map { random in
-                PTPIPIdentity(guid: Gen<AnyRandomNumberGenerator, UUID>.uuid().runStateful(random).0, name: name)
+                PTPIPIdentity(guid: Gen<AnyRandomNumberGenerator, UUID>.uuid().run(random).0, name: name)
             }
         }
     }
