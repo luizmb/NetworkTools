@@ -9,8 +9,7 @@ public extension SonyUSBInterface {
     /// The USB network interfaces present (`usb*`, and `enx*` as systemd names USB Ethernet), read from
     /// the system's device list now and every `interval` on `clock`, each time they change.
     static func wired(every interval: Duration, clock: AnyClock<Duration>) -> Publisher<[SonyUSBInterface], Never> {
-        Publisher<Void, Never>.just(())
-            .append(Publisher<AnyClock<Duration>.Instant, Never>.timer(every: interval, clock: clock).map { _ in () })
+        Publisher<AnyClock<Duration>.Instant, Never>.timer(every: interval, clock: clock, firstTick: .immediately)
             .map { _ in present() }
             .removeDuplicates()
     }

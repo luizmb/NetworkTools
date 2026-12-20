@@ -20,9 +20,9 @@ public struct UDPNIOWorld: Sendable {
     /// - Parameters:
     ///   - group: The event loop group sockets run on.
     ///   - clock: The clock that stamps received datagrams.
-    public init<C: Clock>(group: any EventLoopGroup, clock: C) where C.Duration == Duration {
+    public init(group: any EventLoopGroup, clock: AnyClock<Duration>) {
         self.group = group
-        self.clock = clock.eraseToAnyClock()
+        self.clock = clock
     }
 }
 
@@ -34,8 +34,8 @@ public extension UDPTransport {
     /// subscribed. Multicast groups are joined on the interface the system picks for the group.
     ///
     /// ```swift
-    /// let world = UDPNIOWorld(group: MultiThreadedEventLoopGroup(numberOfThreads: 1), clock: ContinuousClock())
-    /// let udp = UDPTransport.nio.runReader(world)
+    /// let world = UDPNIOWorld(group: MultiThreadedEventLoopGroup(numberOfThreads: 1), clock: ContinuousClock().eraseToAnyClock())
+    /// let udp = UDPTransport.nio.run(world)
     /// ```
     static var nio: Reader<UDPNIOWorld, UDPTransport> {
         Reader { world in

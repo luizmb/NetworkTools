@@ -34,7 +34,7 @@ let cameraEndpoint = TCPEndpoint(host: "camera", port: ptpIPPort)
             PTPIPOperation(code: .initiateCapture),
         ]
         let events = await PTPIP.session(to: cameraEndpoint, identity: client, operations: .sequence(operations))
-            .runReader(world)
+            .run(world)
             .collect()
             .firstResultTask()
             .run()
@@ -54,7 +54,7 @@ let cameraEndpoint = TCPEndpoint(host: "camera", port: ptpIPPort)
         ])
         .append(Publisher<PTPIPOperation, Never> { continuation async throws(Never) in await continuation.suspendUntilCancelled() })
         let event = await PTPIP.session(to: TCPEndpoint(host: "camera", port: ptpIPPort), identity: client, operations: operations)
-            .runReader(world)
+            .run(world)
             .compactMap(\.event)
             .firstResultTask()
             .run()
@@ -75,7 +75,7 @@ let cameraEndpoint = TCPEndpoint(host: "camera", port: ptpIPPort)
         }
         let world = PTPIPWorld(transport: refusing, entropy: .empty())
         let result = await PTPIP.session(to: TCPEndpoint(host: "camera", port: ptpIPPort), identity: client, operations: .empty())
-            .runReader(world)
+            .run(world)
             .collect()
             .firstResultTask()
             .run()
@@ -84,8 +84,8 @@ let cameraEndpoint = TCPEndpoint(host: "camera", port: ptpIPPort)
 
     @Test func drawsAFreshGUIDFromTheWorld() async {
         let world = PTPIPWorld(transport: .unavailable, entropy: .just(AnyRandomNumberGenerator(SplitMix64(seed: 1))))
-        let first = await PTPIPIdentity.generate(name: "PhotoCulling").runReader(world).firstResultTask().run()
-        let again = await PTPIPIdentity.generate(name: "PhotoCulling").runReader(world).firstResultTask().run()
+        let first = await PTPIPIdentity.generate(name: "PhotoCulling").run(world).firstResultTask().run()
+        let again = await PTPIPIdentity.generate(name: "PhotoCulling").run(world).firstResultTask().run()
         #expect(first == again)
         #expect((try? first?.get())?.name == "PhotoCulling")
     }
@@ -130,7 +130,7 @@ private actor FakeCamera {
     }
 
     func received(_ bytes: [UInt8], on channel: Int) {
-        let (result, rest) = PTPIPCodec.frames(bytes).runStateful(buffers[channel])
+        let (result, rest) = PTPIPCodec.frames(bytes).run(buffers[channel])
         buffers[channel] = rest
         for packet in (try? result.get()) ?? [] {
             answer(packet, on: channel)

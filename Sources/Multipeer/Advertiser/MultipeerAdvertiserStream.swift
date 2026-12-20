@@ -18,7 +18,7 @@ public extension Multipeer<MultipeerAdvertiserEvent, Error> {
     /// while the main run loop runs (see ``MultipeerWorld``).
     ///
     /// ```swift
-    /// Multipeer.advertise(myselfAsPeer: me, serviceType: "myapp").runReader(.live)
+    /// Multipeer.advertise(myselfAsPeer: me, serviceType: "myapp").run(.live)
     /// ```
     /// - Parameters:
     ///   - myselfAsPeer: This device's peer.

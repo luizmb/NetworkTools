@@ -15,7 +15,7 @@ public extension Bonjour<BonjourBrowseEvent, Error> {
     /// than Apple-specific `NWEndpoint` types, so results can be processed on any platform.
     ///
     /// ```swift
-    /// Bonjour.browse(serviceType: "_airplay._tcp.").runReader(bonjour)
+    /// Bonjour.browse(serviceType: "_airplay._tcp.").run(bonjour)
     /// ```
     /// - Parameters:
     ///   - serviceType: E.g. `"_airplay._tcp."`.

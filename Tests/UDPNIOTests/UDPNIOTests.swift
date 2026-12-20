@@ -12,7 +12,9 @@ import UDPNIO
 private let loopback = UDPBinding(host: "127.0.0.1", port: 0, reuseAddress: false, broadcast: false, multicast: nil)
 
 @Suite struct UDPNIOTests {
-    let udp = UDPTransport.nio.runReader(UDPNIOWorld(group: MultiThreadedEventLoopGroup(numberOfThreads: 1), clock: ContinuousClock()))
+    let udp = UDPTransport.nio.run(
+        UDPNIOWorld(group: MultiThreadedEventLoopGroup(numberOfThreads: 1), clock: ContinuousClock().eraseToAnyClock())
+    )
 
     @Test func datagramsTravelBetweenTwoSockets() async {
         let result = await udp.bind(loopback)
@@ -34,7 +36,9 @@ private let loopback = UDPBinding(host: "127.0.0.1", port: 0, reuseAddress: fals
 
     @Test func receivedDatagramsAreStampedFromTheWorldsClock() async {
         let clock = TestClock()
-        let stamping = UDPTransport.nio.runReader(UDPNIOWorld(group: MultiThreadedEventLoopGroup(numberOfThreads: 1), clock: clock))
+        let stamping = UDPTransport.nio.run(
+            UDPNIOWorld(group: MultiThreadedEventLoopGroup(numberOfThreads: 1), clock: clock.eraseToAnyClock())
+        )
         await clock.advance(by: .seconds(7))
         let result = await stamping.bind(loopback)
             .zip(stamping.bind(loopback))

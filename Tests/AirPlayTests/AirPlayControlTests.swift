@@ -84,43 +84,52 @@ private let time = NTPTimestamp(seconds: 0xEECE_C552, fraction: 0x5D70_A3D7)
         let word = Gen<SplitMix64, UInt64>.uint64()
         let u32 = word.map(UInt32.init(truncatingIfNeeded:))
         let u16 = word.map(UInt16.init(truncatingIfNeeded:))
-        let ntp = Gen<SplitMix64, NTPTimestamp> { rng in NTPTimestamp(seconds: u32.run(&rng), fraction: u32.run(&rng)) }
+        let ntp = Gen<SplitMix64, NTPTimestamp> { rng in NTPTimestamp(seconds: u32.runInPlace(&rng), fraction: u32.runInPlace(&rng)) }
         let timing = Gen<SplitMix64, AirPlayTiming> { rng in
-            AirPlayTiming(sequence: u16.run(&rng), originate: ntp.run(&rng), receive: ntp.run(&rng), transmit: ntp.run(&rng))
+            AirPlayTiming(
+                sequence: u16.runInPlace(&rng),
+                originate: ntp.runInPlace(&rng),
+                receive: ntp.runInPlace(&rng),
+                transmit: ntp.runInPlace(&rng)
+            )
         }
         let packet = Gen<SplitMix64, AirPlayControlPacket> { rng in
-            switch Gen<SplitMix64, Int>.int(in: 0...5).run(&rng) {
+            switch Gen<SplitMix64, Int>.int(in: 0...5).runInPlace(&rng) {
             case 0:
                 .sync(AirPlaySync(
-                    isFirst: Gen<SplitMix64, Bool>.bool().run(&rng),
-                    sequence: u16.run(&rng),
-                    rtpTimestampLessLatency: u32.run(&rng),
-                    time: ntp.run(&rng),
-                    rtpTimestamp: u32.run(&rng)
+                    isFirst: Gen<SplitMix64, Bool>.bool().runInPlace(&rng),
+                    sequence: u16.runInPlace(&rng),
+                    rtpTimestampLessLatency: u32.runInPlace(&rng),
+                    time: ntp.runInPlace(&rng),
+                    rtpTimestamp: u32.runInPlace(&rng)
                 ))
             case 1:
                 .anchor(AirPlayAnchor(
-                    isFirst: Gen<SplitMix64, Bool>.bool().run(&rng),
-                    sequence: u16.run(&rng),
-                    rtpTimestampLessLatency: u32.run(&rng),
-                    clockTime: word.run(&rng),
-                    rtpTimestamp: u32.run(&rng),
-                    clockID: word.run(&rng)
+                    isFirst: Gen<SplitMix64, Bool>.bool().runInPlace(&rng),
+                    sequence: u16.runInPlace(&rng),
+                    rtpTimestampLessLatency: u32.runInPlace(&rng),
+                    clockTime: word.runInPlace(&rng),
+                    rtpTimestamp: u32.runInPlace(&rng),
+                    clockID: word.runInPlace(&rng)
                 ))
             case 2:
-                .resendRequest(AirPlayResendRequest(sequence: u16.run(&rng), firstSequence: u16.run(&rng), count: u16.run(&rng)))
+                .resendRequest(AirPlayResendRequest(
+                    sequence: u16.runInPlace(&rng),
+                    firstSequence: u16.runInPlace(&rng),
+                    count: u16.runInPlace(&rng)
+                ))
             case 3:
                 .resendResponse(AirPlayResendResponse(
-                    sequence: u16.run(&rng),
-                    packet: word.map(UInt8.init(truncatingIfNeeded:)).array(ofCount: Gen<SplitMix64, Int>.int(in: 0...64)).run(&rng)
+                    sequence: u16.runInPlace(&rng),
+                    packet: word.map(UInt8.init(truncatingIfNeeded:)).array(ofCount: Gen<SplitMix64, Int>.int(in: 0...64)).runInPlace(&rng)
                 ))
             case 4:
-                .timingRequest(timing.run(&rng))
+                .timingRequest(timing.runInPlace(&rng))
             default:
-                .timingReply(timing.run(&rng))
+                .timingReply(timing.runInPlace(&rng))
             }
         }
-        #expect(!packet.array(ofCount: 1_000).run(&rng).contains { AirPlayControlCodec.decoder.run(encoded($0)) != .success($0) })
+        #expect(!packet.array(ofCount: 1_000).runInPlace(&rng).contains { AirPlayControlCodec.decoder.run(encoded($0)) != .success($0) })
     }
 }
 

@@ -30,7 +30,7 @@ private final class Echo: ChannelInboundHandler, Sendable {
             .bind(host: "127.0.0.1", port: 0)
             .get()
         let port = try #require(server.localAddress?.port.flatMap(UInt16.init(exactly:)))
-        let result = await TCPTransport.nio.runReader(TCPNIOWorld(group: group))
+        let result = await TCPTransport.nio.run(TCPNIOWorld(group: group))
             .connect(TCPEndpoint(host: "127.0.0.1", port: port))
             .flatMap { connection in
                 connection.receive
@@ -47,8 +47,8 @@ private final class Echo: ChannelInboundHandler, Sendable {
 
     @Test func aListenerReportsItsPortAndEchoesAClient() async throws {
         let world = TCPNIOWorld(group: group)
-        let connect = TCPTransport.nio.runReader(world).connect
-        let result = await TCPListener.nio.runReader(world)
+        let connect = TCPTransport.nio.run(world).connect
+        let result = await TCPListener.nio.run(world)
             .listen(0)
             .flatMap { listening -> Publisher<[UInt8], TCPError> in
                 let echo = listening.accepted.flatMap { accepted in
@@ -74,7 +74,7 @@ private final class Echo: ChannelInboundHandler, Sendable {
         let ipv6 = try? await bootstrap.bind(host: "::", port: 0).get()
         let taken = if let ipv6 { ipv6 } else { try await bootstrap.bind(host: "0.0.0.0", port: 0).get() }
         let port = try #require(taken.localAddress?.port.flatMap(UInt16.init(exactly:)))
-        let result = await TCPListener.nio.runReader(TCPNIOWorld(group: group))
+        let result = await TCPListener.nio.run(TCPNIOWorld(group: group))
             .listen(port)
             .firstResultTask()
             .run()
@@ -83,7 +83,7 @@ private final class Echo: ChannelInboundHandler, Sendable {
     }
 
     @Test func connectingWhereNothingListensFails() async {
-        let result = await TCPTransport.nio.runReader(TCPNIOWorld(group: group))
+        let result = await TCPTransport.nio.run(TCPNIOWorld(group: group))
             .connect(TCPEndpoint(host: "127.0.0.1", port: 1))
             .firstResultTask()
             .run()

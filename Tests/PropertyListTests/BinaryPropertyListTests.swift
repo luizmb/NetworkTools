@@ -99,7 +99,7 @@ private func file(_ objects: [[UInt8]], top: UInt8 = 0) -> [UInt8] {
     @Test func generatedValuesRoundTrip() {
         var rng = SplitMix64(seed: 2_001)
         for _ in 0 ..< 300 {
-            let value = values(depth: 3, uid: true).run(&rng)
+            let value = values(depth: 3, uid: true).runInPlace(&rng)
             #expect(roundTrip(value) == .success(value))
         }
     }
@@ -109,7 +109,7 @@ private func file(_ objects: [[UInt8]], top: UInt8 = 0) -> [UInt8] {
     @Test func roundTripsThroughFoundation() throws {
         var rng = SplitMix64(seed: 1_984)
         for _ in 0 ..< 200 {
-            let value = values(depth: 3, uid: false).run(&rng)
+            let value = values(depth: 3, uid: false).runInPlace(&rng)
             let ours = Data(BinaryPropertyListCodec.encoder.run(value).get())
             let object = try PropertyListSerialization.propertyList(from: ours, format: nil)
             let theirs = try PropertyListSerialization.data(fromPropertyList: object, format: .binary, options: 0)
@@ -130,33 +130,33 @@ private let bytes = TestGen<UInt64>.uint64().map(UInt8.init(truncatingIfNeeded:)
 private let text = TestGen<String> { rng in
     let alphabet = Array("abcXYZ019 _-é😀ü\u{00}")
     let letter = TestGen<Int>.int(in: 0 ... alphabet.count - 1).map { alphabet[$0] }
-    return String(letter.array(ofCount: TestGen<Int>.int(in: 0...20)).run(&rng))
+    return String(letter.array(ofCount: TestGen<Int>.int(in: 0...20)).runInPlace(&rng))
 }
 
 private let integers = TestGen<Int64> { rng in
-    switch TestGen<Int>.int(in: 0...3).run(&rng) {
-    case 0: Int64(TestGen<Int>.int(in: 0...255).run(&rng))
-    case 1: Int64(TestGen<Int>.int(in: 0...70_000).run(&rng))
-    case 2: Int64(bitPattern: TestGen<UInt64>.uint64().run(&rng))
-    default: -Int64(TestGen<Int>.int(in: 0...1_000).run(&rng))
+    switch TestGen<Int>.int(in: 0...3).runInPlace(&rng) {
+    case 0: Int64(TestGen<Int>.int(in: 0...255).runInPlace(&rng))
+    case 1: Int64(TestGen<Int>.int(in: 0...70_000).runInPlace(&rng))
+    case 2: Int64(bitPattern: TestGen<UInt64>.uint64().runInPlace(&rng))
+    default: -Int64(TestGen<Int>.int(in: 0...1_000).runInPlace(&rng))
     }
 }
 
 private func values(depth: Int, uid: Bool) -> TestGen<PropertyList> {
     TestGen<PropertyList> { rng in
         let kinds = depth == 0 ? 7 : 9
-        switch TestGen<Int>.int(in: 0 ... kinds - 1).run(&rng) {
-        case 0: return .boolean(TestGen<Bool>.bool().run(&rng))
-        case 1: return .integer(integers.run(&rng))
-        case 2: return .real(Double(TestGen<Int>.int(in: -1_000_000...1_000_000).run(&rng)) / 64)
-        case 3: return .date(secondsSinceReferenceDate: Double(TestGen<Int>.int(in: -1_000_000_000...1_000_000_000).run(&rng)))
-        case 4: return .data(bytes.run(&rng))
-        case 5: return .string(text.run(&rng))
-        case 6: return uid ? .uid(TestGen<UInt64>.uint64().run(&rng)) : .string(text.run(&rng))
-        case 7: return .array(values(depth: depth - 1, uid: uid).array(ofCount: TestGen<Int>.int(in: 0...16)).run(&rng))
+        switch TestGen<Int>.int(in: 0 ... kinds - 1).runInPlace(&rng) {
+        case 0: return .boolean(TestGen<Bool>.bool().runInPlace(&rng))
+        case 1: return .integer(integers.runInPlace(&rng))
+        case 2: return .real(Double(TestGen<Int>.int(in: -1_000_000...1_000_000).runInPlace(&rng)) / 64)
+        case 3: return .date(secondsSinceReferenceDate: Double(TestGen<Int>.int(in: -1_000_000_000...1_000_000_000).runInPlace(&rng)))
+        case 4: return .data(bytes.runInPlace(&rng))
+        case 5: return .string(text.runInPlace(&rng))
+        case 6: return uid ? .uid(TestGen<UInt64>.uint64().runInPlace(&rng)) : .string(text.runInPlace(&rng))
+        case 7: return .array(values(depth: depth - 1, uid: uid).array(ofCount: TestGen<Int>.int(in: 0...16)).runInPlace(&rng))
         default:
-            let keys = text.array(ofCount: TestGen<Int>.int(in: 0...16)).run(&rng)
-            let entries = keys.map { ($0, values(depth: depth - 1, uid: uid).run(&rng)) }
+            let keys = text.array(ofCount: TestGen<Int>.int(in: 0...16)).runInPlace(&rng)
+            let entries = keys.map { ($0, values(depth: depth - 1, uid: uid).runInPlace(&rng)) }
             return .dictionary(Dictionary(entries, uniquingKeysWith: { first, _ in first }))
         }
     }

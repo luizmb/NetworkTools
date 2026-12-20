@@ -88,11 +88,11 @@ public enum PTPIPDrivenMachine {
             while !pending.isEmpty {
                 switch pending.removeFirst() {
                 case let .left(driverInput):
-                    for output in driver.step(driverInput).run(&state.driver) {
+                    for output in driver.step(driverInput).runInPlace(&state.driver) {
                         route(output, into: &pending, &commands)
                     }
                 case let .right(sessionInput) where last == nil:
-                    for command in PTPIPSessionMachine.step(sessionInput).run(&state.session) where last == nil {
+                    for command in PTPIPSessionMachine.step(sessionInput).runInPlace(&state.session) where last == nil {
                         last = route(command, into: &pending, &commands)
                     }
                 case .right:

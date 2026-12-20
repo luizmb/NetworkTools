@@ -24,7 +24,7 @@ interval.
 ```swift
 let broker: Publisher<BrokerEvent, BrokerError> =
     MQTTBroker.serve(BrokerOptions(), policy: .open, publications: .empty())
-        .runReader(BrokerWorld(listener: bound.listener, clock: clock))
+        .run(BrokerWorld(listener: bound.listener, clock: clock))
 ```
 
 Subscribing starts the broker; cancelling stops it and closes every connection.

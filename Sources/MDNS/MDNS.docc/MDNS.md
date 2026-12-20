@@ -27,7 +27,7 @@ sockets or clocks.
 let world = MDNSWorld(transport: transport, clock: ContinuousClock().eraseToAnyClock())
 
 MDNS.browse(serviceType: DNSName("_airplay._tcp.local."), configuration: .standard)
-    .runReader(world) // Publisher<Either<MDNSDiagnostic, [MDNSServiceInstance]>, MDNSError>
+    .run(world) // Publisher<Either<MDNSDiagnostic, [MDNSServiceInstance]>, MDNSError>
 ```
 
 Problems that shouldn't end a browse (a packet that doesn't decode, a query that fails to send)

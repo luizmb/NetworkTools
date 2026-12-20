@@ -23,7 +23,7 @@ func wire(_ packets: PTPIPPacket...) -> [UInt8] {
             identity: client,
             commands: .just(.captureAndDownload)
         )
-        .runReader(world)
+        .run(world)
         .collect()
         .firstResultTask()
         .run()
@@ -74,7 +74,7 @@ private actor FakeSonyCamera {
     }
 
     func received(_ bytes: [UInt8], on channel: Int) {
-        let (result, rest) = PTPIPCodec.frames(bytes).runStateful(buffers[channel])
+        let (result, rest) = PTPIPCodec.frames(bytes).run(buffers[channel])
         buffers[channel] = rest
         for packet in (try? result.get()) ?? [] {
             answer(packet, on: channel)

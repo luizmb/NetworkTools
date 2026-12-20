@@ -14,12 +14,12 @@ A session is a stream transducer, like `MQTTClient`: requests go in as a publish
 out.
 
 ```swift
-let world = RTSPWorld(transport: TCPTransport.nio.runReader(TCPNIOWorld(group: group)))
+let world = RTSPWorld(transport: TCPTransport.nio.run(TCPNIOWorld(group: group)))
 let events = RTSPClient.session(
     to: TCPEndpoint(host: "10.0.1.164", port: 7_000),
     headers: ["User-Agent": "AirPlay/680.6"],
     requests: requests
-).runReader(world)          // Publisher<RTSPClientEvent, RTSPClientError>
+).run(world)          // Publisher<RTSPClientEvent, RTSPClientError>
 ```
 
 - **Numbering and headers:** each request gets the next `CSeq` and the session's persistent

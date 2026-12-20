@@ -64,7 +64,7 @@ private func world(_ responder: FakeResponder, clock: AnyClock<Duration> = TestC
     @Test func browseFindsTheHomePod() async {
         let responder = FakeResponder(reply: homePodResponse)
         let result = await MDNS.browse(serviceType: airplay, configuration: configuration)
-            .runReader(world(responder))
+            .run(world(responder))
             .compactMap { $0.right }
             .first { !$0.isEmpty }
             .firstResultTask()
@@ -77,7 +77,7 @@ private func world(_ responder: FakeResponder, clock: AnyClock<Duration> = TestC
     @Test func undecodableDatagramIsADiagnosticAndBrowsingGoesOn() async {
         let responder = FakeResponder(reply: homePodResponse, junkFirst: true)
         let result = await MDNS.browse(serviceType: airplay, configuration: configuration)
-            .runReader(world(responder))
+            .run(world(responder))
             .prefix { $0.right.map(\.isEmpty) ?? true }
             .collect()
             .firstResultTask()
@@ -90,7 +90,7 @@ private func world(_ responder: FakeResponder, clock: AnyClock<Duration> = TestC
     @Test func failedSendIsADiagnosticAndTheSessionGoesOn() async {
         let responder = FakeResponder(reply: nil, sendsFail: true)
         let result = await MDNS.session(.browse(serviceType: airplay), configuration: configuration)
-            .runReader(world(responder))
+            .run(world(responder))
             .collect(2)
             .firstResultTask()
             .run()
@@ -102,7 +102,7 @@ private func world(_ responder: FakeResponder, clock: AnyClock<Duration> = TestC
     @Test func resolveReturnsHostPortAddressesAndTXT() async {
         let responder = FakeResponder(reply: homePodResponse)
         let result = await MDNS.resolve(instance: speaker, timeout: .seconds(5), configuration: configuration)
-            .runReader(world(responder))
+            .run(world(responder))
             .firstResultTask()
             .run()
         #expect(result == .success(speakerInstance))
@@ -112,7 +112,7 @@ private func world(_ responder: FakeResponder, clock: AnyClock<Duration> = TestC
     @Test func resolveTimesOut() async {
         let responder = FakeResponder(reply: nil)
         let result = await MDNS.resolve(instance: speaker, timeout: .seconds(5), configuration: configuration)
-            .runReader(world(responder, clock: ImmediateClock().eraseToAnyClock()))
+            .run(world(responder, clock: ImmediateClock().eraseToAnyClock()))
             .firstResultTask()
             .run()
         #expect(result == .failure(.timedOut))
@@ -120,7 +120,7 @@ private func world(_ responder: FakeResponder, clock: AnyClock<Duration> = TestC
 
     @Test func bindFailureIsTyped() async {
         let result = await MDNS.browse(serviceType: airplay, configuration: configuration)
-            .runReader(MDNSWorld(transport: .unavailable, clock: TestClock().eraseToAnyClock()))
+            .run(MDNSWorld(transport: .unavailable, clock: TestClock().eraseToAnyClock()))
             .firstResultTask()
             .run()
         #expect(result == .failure(.transport(.bindFailed("this runtime does not open UDP sockets"))))

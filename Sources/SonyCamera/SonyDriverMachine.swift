@@ -12,7 +12,7 @@ public enum SonyDriverMachine {
     public static func step(_ input: PTPIPDriverInput<SonyCommand>) -> Step {
         Step { state in
             switch input {
-            case let .command(command) where state.open: perform(command).run(&state)
+            case let .command(command) where state.open: perform(command).runInPlace(&state)
             case let .command(command): wait(command, &state)
             case .commandsFinished: finishCommands(&state)
             case let .session(.opened(peer)): opened(peer, &state)
@@ -109,7 +109,7 @@ public enum SonyDriverMachine {
         state.open = true
         let waiting = state.waiting
         state.waiting = []
-        return waiting.flatMap { perform($0).run(&state) } + closeIfIdle(&state)
+        return waiting.flatMap { perform($0).runInPlace(&state) } + closeIfIdle(&state)
     }
 
     static func shutterStep(_ reply: SonyReply, last: Bool, download: Bool, _ state: inout SonyDriverState) -> Outputs {

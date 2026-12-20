@@ -30,7 +30,7 @@ public extension Transport {
     ///
     /// ```swift
     /// let transport = Transport.nwConnection(host: "192.168.1.20", port: 1883, parameters: .tcp)
-    ///     .runReader(NWWorld(queue: DispatchQueue(label: "mqtt")))
+    ///     .run(NWWorld(queue: DispatchQueue(label: "mqtt")))
     /// ```
     /// - Parameters:
     ///   - host: The broker's host name or IP address.

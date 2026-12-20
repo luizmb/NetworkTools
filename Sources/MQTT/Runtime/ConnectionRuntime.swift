@@ -90,7 +90,7 @@ public enum ConnectionRuntime {
     ) -> Reader<RuntimeWorld, Publisher<Event, Failure>> {
         Reader { world in
             // `just(()).flatMap` defers construction: every subscription gets its own feedback streams.
-            Publisher<Void, Failure>.just(()).flatMap(maxPublishers: 1) { _ in
+            Publisher<Void, Failure>.just(()).flatMap { _ in
                 Run(world: world, step: step, lift: lift, encodingFailure: encodingFailure)
                     .events(initial: initial, external: external)
             }
@@ -151,7 +151,7 @@ private struct Run<State: Sendable, Input: Sendable, Event: Sendable, Failure: E
         signals(external: external)
             .scan(Fold(state: initial, connections: [:], actions: []), fold)
             .setFailureType(to: Failure.self)
-            .flatMap(maxPublishers: 1, perform)
+            .flatMap(perform)
             .prefix { $0.isEvent }
             .compactMap(\.event)
     }
@@ -166,8 +166,9 @@ private struct Run<State: Sendable, Input: Sendable, Event: Sendable, Failure: E
                 numbered.connection.map { Signal.attach(.accepted(numbered.number), $0, announce: .accepted(.accepted(numbered.number))) }
             }
             .tryCatch { Publisher<Signal, Never>.just(.input(lift(.listenerFailed($0)))) }
+        // Merged, not concatenated: every connection's bytes must flow while the others stay open.
         let received = DeferredStream { linkStream }.eraseToPublisher()
-            .flatMap { id, connection in
+            .mergeMap { id, connection in
                 connection.receive
                     .map { Signal.input(lift(.received(id, $0))) }
                     .append(Signal.input(lift(.closed(id))))
@@ -185,10 +186,10 @@ private struct Run<State: Sendable, Input: Sendable, Event: Sendable, Failure: E
     @Sendable private func fold(_ fold: Fold, _ signal: Signal) -> Fold {
         switch signal {
         case let .input(input):
-            let (commands, state) = step(input).runStateful(fold.state)
+            let (commands, state) = step(input).run(fold.state)
             return Fold(state: state, connections: fold.connections, actions: commands.map(Action.command))
         case let .attach(id, connection, announce):
-            let (commands, state) = step(lift(announce)).runStateful(fold.state)
+            let (commands, state) = step(lift(announce)).run(fold.state)
             var connections = fold.connections
             connections[id] = connection
             return Fold(state: state, connections: connections, actions: [.receive(id, connection)] + commands.map(Action.command))

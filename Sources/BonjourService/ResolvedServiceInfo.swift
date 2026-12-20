@@ -11,9 +11,9 @@ import Foundation
 ///
 /// ```swift
 /// // Discover → resolve → connect
-/// for await result in Bonjour.browse(serviceType: "_myapp._tcp.").runReader(bonjour).values {
+/// for await result in Bonjour.browse(serviceType: "_myapp._tcp.").run(bonjour).values {
 ///     guard case .success(.found(let info)) = result else { continue }
-///     let resolved = try await Bonjour.resolve(info).runReader(bonjour).firstResultTask().run()?.get()
+///     let resolved = try await Bonjour.resolve(info).run(bonjour).firstResultTask().run()?.get()
 ///     let url = resolved.webSocketURL()!
 ///     let conn = await URLSession.shared.webSocketConnection(with: url).run()
 ///     _ = await conn.send(.text("hello")).run()

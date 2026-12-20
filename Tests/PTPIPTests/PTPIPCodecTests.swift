@@ -25,7 +25,7 @@ import Testing
 
     @Test func everyEncodablePacketDecodesBackToItself() {
         var rng = SplitMix64(seed: 15_740)
-        let failures = packets.array(ofCount: 1_000).run(&rng).filter { packet in
+        let failures = packets.array(ofCount: 1_000).runInPlace(&rng).filter { packet in
             PTPIPCodec.encoder.run(packet).flatMap { PTPIPCodec.decoder.run($0).mapError { _ in .packetTooLong(0) } } != .success(packet)
         }
         #expect(failures.isEmpty)
@@ -33,10 +33,10 @@ import Testing
 
     @Test func datasetsDecodeBackToThemselves() {
         var rng = SplitMix64(seed: 5_005)
-        let devices = deviceInfos.array(ofCount: 200).run(&rng).filter { info in
+        let devices = deviceInfos.array(ofCount: 200).runInPlace(&rng).filter { info in
             PTPIPCodec.deviceInfoEncoder.run(info).map(PTPIPCodec.deviceInfoDecoder.run) != .success(.success(info))
         }
-        let objects = objectInfos.array(ofCount: 200).run(&rng).filter { info in
+        let objects = objectInfos.array(ofCount: 200).runInPlace(&rng).filter { info in
             PTPIPCodec.objectInfoEncoder.run(info).map(PTPIPCodec.objectInfoDecoder.run) != .success(.success(info))
         }
         #expect(devices.isEmpty)
@@ -67,12 +67,12 @@ import Testing
     @Test func framesPacketsWhateverTheChunkBoundaries() {
         var rng = SplitMix64(seed: 42)
         for _ in 0..<50 {
-            let sent = packets.array(ofCount: TestGen<Int>.int(in: 1...8)).run(&rng)
+            let sent = packets.array(ofCount: TestGen<Int>.int(in: 1...8)).runInPlace(&rng)
             let stream = sent.compactMap { try? PTPIPCodec.encoder.run($0).get() }.flatMap(\.self)
-            let cuts = TestGen<Int>.int(in: 0...stream.count).array(ofCount: 5).run(&rng).sorted()
+            let cuts = TestGen<Int>.int(in: 0...stream.count).array(ofCount: 5).runInPlace(&rng).sorted()
             let chunks = zip([0] + cuts, cuts + [stream.count]).map { Array(stream[$0.0..<$0.1]) }
             let (received, rest) = chunks.reduce((packets: [PTPIPPacket](), buffer: [UInt8]())) { fold, chunk in
-                let (result, buffer) = PTPIPCodec.frames(chunk).runStateful(fold.buffer)
+                let (result, buffer) = PTPIPCodec.frames(chunk).run(fold.buffer)
                 return (fold.packets + ((try? result.get()) ?? []), buffer)
             }
             #expect(received == sent)
@@ -81,7 +81,7 @@ import Testing
     }
 
     @Test func failsOnALengthShorterThanTheHeader() {
-        #expect(PTPIPCodec.frames(hex("04000000 01000000")).runStateful([]).0 == .failure(.invalidLength(4)))
+        #expect(PTPIPCodec.frames(hex("04000000 01000000")).run([]).0 == .failure(.invalidLength(4)))
     }
 
     @Test func keepsAGUIDsBytesInOrder() {

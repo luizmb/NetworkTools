@@ -33,7 +33,7 @@ private final class FakeBroker: @unchecked Sendable {
 
     func accept(_ bytes: [UInt8]) {
         let packets: [Packet] = lock.withLock {
-            let (result, next) = PacketStream.feed(bytes).runStateful(stream)
+            let (result, next) = PacketStream.feed(bytes).run(stream)
             stream = next
             let decoded = (try? result.get()) ?? []
             received += decoded
@@ -126,7 +126,7 @@ private func world(_ transport: Transport) -> ClientWorld {
             [ClientRequest.subscribe(subscriptions, properties: []), .publish(command)].publisher
 
         let result = await MQTTClient.session(options(), requests: requests)
-            .runReader(world(broker.transport))
+            .run(world(broker.transport))
             .collect()
             .firstResultTask()
             .run()
@@ -143,7 +143,7 @@ private func world(_ transport: Transport) -> ClientWorld {
     @Test func connectionFailureIsTyped() async {
         let failing = Transport { .fail(.connectionFailed("no route")) }
         let result = await MQTTClient.session(options(), requests: .empty())
-            .runReader(world(failing))
+            .run(world(failing))
             .collect()
             .firstResultTask()
             .run()
@@ -154,7 +154,7 @@ private func world(_ transport: Transport) -> ClientWorld {
         let refused = ConnAck(sessionPresent: false, reasonCode: .notAuthorized, properties: [])
         let broker = FakeBroker { packet in packet.type == .connect ? [.connAck(refused)] : [] }
         let result = await MQTTClient.session(options(), requests: .empty())
-            .runReader(world(broker.transport))
+            .run(world(broker.transport))
             .collect()
             .firstResultTask()
             .run()
@@ -164,7 +164,7 @@ private func world(_ transport: Transport) -> ClientWorld {
     @Test func requestedDisconnectFinishesTheSession() async {
         let broker = FakeBroker(reply: printerLikeBroker)
         let result = await MQTTClient.session(options(), requests: [ClientRequest.disconnect(.normal)].publisher)
-            .runReader(world(broker.transport))
+            .run(world(broker.transport))
             .collect()
             .firstResultTask()
             .run()
@@ -183,7 +183,7 @@ private func world(_ transport: Transport) -> ClientWorld {
             clock: { .monotonicTicks(every: .milliseconds(10), clock: ContinuousClock()) }
         )
         let result = await MQTTClient.session(reconnecting, requests: [ClientRequest.subscribe(subscriptions, properties: [])].publisher)
-            .runReader(clockWorld)
+            .run(clockWorld)
             .prefix { event in
                 if case .message = event { false } else { true }
             }
@@ -208,7 +208,7 @@ private func world(_ transport: Transport) -> ClientWorld {
             redirect: { reference in reference == "elsewhere" ? elsewhere.transport : nil }
         )
         let result = await MQTTClient.session(options(), requests: [ClientRequest.disconnect(.normal)].publisher)
-            .runReader(world)
+            .run(world)
             .collect()
             .firstResultTask()
             .run()

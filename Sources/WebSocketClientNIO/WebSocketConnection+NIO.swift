@@ -38,11 +38,11 @@ public extension WebSocketConnection {
     /// let world = WebSocketNIOWorld(group: group, random: SystemRandomNumberGenerator())
     /// let socket = WebSocketConnection
     ///     .nio(host: "192.168.1.20", port: 9001, path: "/mqtt", protocols: ["mqtt"], maximumMessageSize: 1 << 20, tls: nil)
-    ///     .runReader(world)
+    ///     .run(world)
     /// let secure = WebSocketConnection
     ///     .nio(host: "broker.example.com", port: 443, path: "/mqtt", protocols: ["mqtt"], maximumMessageSize: 1 << 20,
     ///          tls: .makeClientConfiguration())
-    ///     .runReader(world)
+    ///     .run(world)
     /// ```
     /// - Parameters:
     ///   - host: The server's host name or IP address (also the TLS server name).

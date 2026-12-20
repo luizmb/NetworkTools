@@ -49,7 +49,7 @@ public enum PTPIPWriter {
     }
 
     /// A PTP array: a 32-bit count, then the elements.
-    public static func array<A>(_ element: PTPIPEncoder<A>) -> PTPIPEncoder<[A]> {
+    public static func array<A: Sendable>(_ element: PTPIPEncoder<A>) -> PTPIPEncoder<[A]> {
         uint32.contramap { UInt32(truncatingIfNeeded: $0.count) } <> ByteEncoders.many(element)
     }
 
@@ -151,11 +151,4 @@ public enum PTPIPWriter {
     public static let objectInfo: PTPIPEncoder<PTPIPObjectInfo> =
         (objectFile.contramap(\.file) <> objectPixels.contramap(\.pixels) <> objectTree.contramap(\.tree) <> objectNames.contramap(\.names))
         .contramap(PTPIPCodec.objectInfoParts.reverseGet)
-}
-
-extension Convert where Output == [UInt8] {
-    /// Fails with the check's error before encoding, when it has one.
-    func guarded(_ check: @escaping @Sendable (Input) -> Failure?) -> Convert {
-        Convert { input in check(input).map(Result.failure) ?? run(input) }
-    }
 }

@@ -121,22 +121,25 @@ enum Wire {
     }
 
     /// Fixed header + Remaining Length + body.
-    static func framed<A>(_ type: PacketType, flags: @escaping (A) -> UInt8, _ body: MQTTEncoder<A>) -> MQTTEncoder<A> {
+    static func framed<A: Sendable>(_ type: PacketType, flags: @escaping @Sendable (A) -> UInt8, _ body: MQTTEncoder<A>) -> MQTTEncoder<A> {
         byte.contramap { type.rawValue << 4 | flags($0) } <> ByteEncoders.prefixed(by: variableLength, body)
     }
 
     /// Fixed header + Remaining Length + body, with the flags the packet type requires.
-    static func framed<A>(_ type: PacketType, _ body: MQTTEncoder<A>) -> MQTTEncoder<A> {
+    static func framed<A: Sendable>(_ type: PacketType, _ body: MQTTEncoder<A>) -> MQTTEncoder<A> {
         framed(type, flags: const(type.requiredFlags ?? 0), body)
     }
 
     /// Writes nothing when `predicate` holds, fails otherwise.
-    static func require<A>(_ predicate: @escaping (A) -> Bool, _ error: MQTTEncodingError) -> MQTTEncoder<A> {
+    static func require<A: Sendable>(_ predicate: @escaping @Sendable (A) -> Bool, _ error: MQTTEncodingError) -> MQTTEncoder<A> {
         require(predicate, const(error))
     }
 
     /// Writes nothing when `predicate` holds, fails with an error built from the input otherwise.
-    static func require<A>(_ predicate: @escaping (A) -> Bool, _ error: @escaping (A) -> MQTTEncodingError) -> MQTTEncoder<A> {
+    static func require<A: Sendable>(
+        _ predicate: @escaping @Sendable (A) -> Bool,
+        _ error: @escaping @Sendable (A) -> MQTTEncodingError
+    ) -> MQTTEncoder<A> {
         Convert { predicate($0) ? .success([]) : .failure(error($0)) }
     }
 }

@@ -42,8 +42,8 @@ private func exchange(
         options("sub"),
         requests: [ClientRequest.subscribe([Subscription(filter: filter, options: .qos(.atLeastOnce))], properties: [])].publisher
     )
-    .runReader(subscriberWorld)
-    let publisher = MQTTClient.session(options("pub"), requests: [ClientRequest.publish(message)].publisher).runReader(publisherWorld)
+    .run(subscriberWorld)
+    let publisher = MQTTClient.session(options("pub"), requests: [ClientRequest.publish(message)].publisher).run(publisherWorld)
     let received = await subscriber
         .compactMap { event -> String? in
             guard case let .message(publish) = event else { return nil }
@@ -60,7 +60,7 @@ private func exchange(
     @Test func clientAndBrokerWithoutANetwork() async throws {
         let link = InMemoryLink.make()
         let broker = MQTTBroker.serve(BrokerOptions(), policy: .open, publications: .empty())
-            .runReader(BrokerWorld(listener: link.listener, clock: memoryTicks))
+            .run(BrokerWorld(listener: link.listener, clock: memoryTicks))
             .sink(receiveCompletion: { _ in }, receiveValue: { _ in })
         let world = ClientWorld(transport: link.transport, clock: memoryTicks)
         let message = OutgoingMessage(
@@ -90,7 +90,7 @@ private func exchange(
             BrokerWorld(listener: remote.listener, clock: memoryTicks),
         ].map { world in
             MQTTBroker.serve(BrokerOptions(), policy: .open, publications: .empty())
-                .runReader(world)
+                .run(world)
                 .sink(receiveCompletion: { _ in }, receiveValue: { _ in })
         }
         let rule = BridgeRule(
@@ -101,7 +101,7 @@ private func exchange(
             remotePrefix: "home/"
         )
         let bridge = MQTTBridge.run(rules: [rule], local: options("bridge-local"), remote: options("bridge-remote"))
-            .runReader(BridgeWorld(
+            .run(BridgeWorld(
                 local: ClientWorld(transport: link.transport, clock: memoryTicks),
                 remote: ClientWorld(transport: nioTransport(port: remote.port, group: group), clock: memoryTicks)
             ))

@@ -17,7 +17,7 @@ func wire(_ packets: PTPIPPacket...) -> [UInt8] {
 func step(_ inputs: [PTPIPSessionInput], from state: PTPIPSessionState = PTPIPSessionState(identity: client))
 -> (commands: [PTPIPSessionCommand], state: PTPIPSessionState) {
     inputs.reduce((commands: [PTPIPSessionCommand](), state: state)) { fold, input in
-        let (commands, next) = PTPIPSessionMachine.step(input).runStateful(fold.state)
+        let (commands, next) = PTPIPSessionMachine.step(input).run(fold.state)
         return (fold.commands + commands, next)
     }
 }

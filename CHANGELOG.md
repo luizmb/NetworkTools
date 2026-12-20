@@ -8,6 +8,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **Breaking:** requires FP 4.0.0, ReactiveConcurrency 3.0.0 and Hourglass 1.1.0, whose naming changes reach the
+  public API: `Reader.run` (was `runReader`), `Stateful.run` returning `(value:, state:)` (was `runStateful`), and
+  `runInPlace(&state)` for in-place runs.
+- **Breaking:** `Convert`, `ByteEncoder`, `DataEncoder` / `DataDecoder` and their factory protocols now come from FP
+  (`Convert` is FP's `ReaderTResult` alias); Core keeps only the `JSONEncoder` / `JSONDecoder` conformances, arrow
+  composition (`>>>`, `<<<`, `andThen`) and `guarded(_:)`. Encoder inputs must be `Sendable`.
+- **Breaking:** `ByteParser<A, E>` is FP's `Parser` over bytes (was a `StatefulTResult` alias); Core's binary primitives
+  and combinators now extend `Parser`. `BinaryParser<A>` requires `A: Sendable`.
+- **Breaking:** `UDPNIOWorld` and `UDPPosixWorld` take an `AnyClock<Duration>`, erased by the caller, so building a
+  world no longer reads the clock.
+- Sessions use ReactiveConcurrency's `Publisher.now(clock:)` and `timer(every:clock:firstTick: .immediately)` instead of
+  local stand-ins. Where inner publishers must overlap (MQTT connections on a broker, Sony discovery's resolves and
+  probes) they use `mergeMap`, since ReactiveConcurrency 3's `flatMap` concatenates.
 - `Request.decodeBody(as:)` requires the decoded type to be `Sendable`, like the routing DSL's bodies already do.
 - **Breaking:** NetworkServer's `startServer(host:port:router:webSockets:maximumWebSocketMessageSize:)` is now
   `HTTPServer.start(host:port:router:webSockets:maximumWebSocketMessageSize:)`, where `HTTPServer<Env>` is

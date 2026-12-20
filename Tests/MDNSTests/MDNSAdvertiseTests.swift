@@ -62,7 +62,7 @@ private let fast = MDNSResponderConfiguration(
                 return
             }
         })
-        .runReader(MDNSWorld(transport: link.transport, clock: ContinuousClock().eraseToAnyClock()))
+        .run(MDNSWorld(transport: link.transport, clock: ContinuousClock().eraseToAnyClock()))
         .compactMap { $0.right }
         .handleEvents(receiveOutput: { event in
             switch event {

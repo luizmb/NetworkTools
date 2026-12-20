@@ -23,7 +23,7 @@ func run(_ query: MDNSQuery, _ inputs: [MDNSQuerierInput]) -> (state: MDNSQuerie
     let step = MDNSQuerier.step(configuration)
     let initial = MDNSQuerier.initial(query, configuration: configuration, at: .zero)
     return inputs.reduce((state: initial, sent: [[DNSMessage]]())) { acc, input in
-        let (sent, state) = step(input).runStateful(acc.state)
+        let (sent, state) = step(input).run(acc.state)
         return (state: state, sent: acc.sent + [sent])
     }
 }

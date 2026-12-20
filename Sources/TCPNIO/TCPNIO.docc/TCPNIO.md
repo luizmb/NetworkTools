@@ -9,7 +9,7 @@ and supplies at its boundary:
 
 ```swift
 let world = TCPNIOWorld(group: MultiThreadedEventLoopGroup(numberOfThreads: 1))
-let transport = TCPTransport.nio.runReader(world)
+let transport = TCPTransport.nio.run(world)
 ```
 
 Connections set `TCP_NODELAY`, so small request/response messages go out at once. Received bytes

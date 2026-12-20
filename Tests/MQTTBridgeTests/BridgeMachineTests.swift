@@ -19,7 +19,7 @@ private func message(_ name: String, _ payload: String = "x", qos: Delivery = .a
 
 private func run(_ inputs: [(BridgeSide, ClientEvent)], _ state: BridgeState) -> ([BridgeOutput], BridgeState) {
     inputs.reduce(([BridgeOutput](), state)) { acc, input in
-        let (outputs, next) = BridgeMachine.step(input.0, input.1).runStateful(acc.1)
+        let (outputs, next) = BridgeMachine.step(input.0, input.1).run(acc.1)
         return (acc.0 + outputs, next)
     }
 }

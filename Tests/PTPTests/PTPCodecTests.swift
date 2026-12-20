@@ -109,7 +109,7 @@ let transmitter = PTPPortIdentity(clockIdentity: 0x0011_22FF_FE33_4455, portNumb
 
     @Test func everyEncodableMessageDecodesBackToItself() {
         var rng = SplitMix64(seed: 1_588)
-        let failures = messages.array(ofCount: 500).run(&rng).filter { message in
+        let failures = messages.array(ofCount: 500).runInPlace(&rng).filter { message in
             PTPCodec.encoder.run(message).flatMap { PTPCodec.decoder.run($0).mapError { _ in .messageTooLong(0) } } != .success(message)
         }
         #expect(failures.isEmpty)
@@ -117,7 +117,7 @@ let transmitter = PTPPortIdentity(clockIdentity: 0x0011_22FF_FE33_4455, portNumb
 
     @Test func randomBytesNeverCrashTheDecoder() {
         var rng = SplitMix64(seed: 319)
-        for bytes in byte.array(ofCount: TestGen<Int>.int(in: 0...90)).array(ofCount: 2_000).run(&rng) {
+        for bytes in byte.array(ofCount: TestGen<Int>.int(in: 0...90)).array(ofCount: 2_000).runInPlace(&rng) {
             _ = PTPCodec.decoder.run(bytes)
         }
     }
@@ -132,59 +132,59 @@ let byte: TestGen<UInt8> = TestGen<UInt64>.uint64().map(UInt8.init(truncatingIfN
 private let word: TestGen<UInt64> = .uint64()
 
 private let timestamps = TestGen<PTPTimestamp> { rng in
-    let nanoseconds = UInt32(TestGen<Int>.int(in: 0...999_999_999).run(&rng))
-    return PTPTimestamp(seconds: word.run(&rng) & PTPTimestamp.maximumSeconds, nanoseconds: nanoseconds)
+    let nanoseconds = UInt32(TestGen<Int>.int(in: 0...999_999_999).runInPlace(&rng))
+    return PTPTimestamp(seconds: word.runInPlace(&rng) & PTPTimestamp.maximumSeconds, nanoseconds: nanoseconds)
 }
 
 private let ports = TestGen<PTPPortIdentity> { rng in
-    PTPPortIdentity(clockIdentity: word.run(&rng), portNumber: UInt16(truncatingIfNeeded: word.run(&rng)))
+    PTPPortIdentity(clockIdentity: word.runInPlace(&rng), portNumber: UInt16(truncatingIfNeeded: word.runInPlace(&rng)))
 }
 
 private let bodies = TestGen<PTPBody> { rng in
-    switch TestGen<Int>.int(in: 0...9).run(&rng) {
-    case 0: .sync(originTimestamp: timestamps.run(&rng))
-    case 1: .delayRequest(originTimestamp: timestamps.run(&rng))
-    case 2: .peerDelayRequest(originTimestamp: timestamps.run(&rng))
-    case 3: .peerDelayResponse(requestReceiptTimestamp: timestamps.run(&rng), requestingPortIdentity: ports.run(&rng))
-    case 4: .followUp(preciseOriginTimestamp: timestamps.run(&rng))
-    case 5: .delayResponse(receiveTimestamp: timestamps.run(&rng), requestingPortIdentity: ports.run(&rng))
-    case 6: .peerDelayResponseFollowUp(responseOriginTimestamp: timestamps.run(&rng), requestingPortIdentity: ports.run(&rng))
+    switch TestGen<Int>.int(in: 0...9).runInPlace(&rng) {
+    case 0: .sync(originTimestamp: timestamps.runInPlace(&rng))
+    case 1: .delayRequest(originTimestamp: timestamps.runInPlace(&rng))
+    case 2: .peerDelayRequest(originTimestamp: timestamps.runInPlace(&rng))
+    case 3: .peerDelayResponse(requestReceiptTimestamp: timestamps.runInPlace(&rng), requestingPortIdentity: ports.runInPlace(&rng))
+    case 4: .followUp(preciseOriginTimestamp: timestamps.runInPlace(&rng))
+    case 5: .delayResponse(receiveTimestamp: timestamps.runInPlace(&rng), requestingPortIdentity: ports.runInPlace(&rng))
+    case 6: .peerDelayResponseFollowUp(responseOriginTimestamp: timestamps.runInPlace(&rng), requestingPortIdentity: ports.runInPlace(&rng))
     case 7:
         .announce(PTPAnnounce(
-            originTimestamp: timestamps.run(&rng),
-            currentUTCOffset: Int16(truncatingIfNeeded: word.run(&rng)),
-            grandmasterPriority1: byte.run(&rng),
+            originTimestamp: timestamps.runInPlace(&rng),
+            currentUTCOffset: Int16(truncatingIfNeeded: word.runInPlace(&rng)),
+            grandmasterPriority1: byte.runInPlace(&rng),
             grandmasterClockQuality: PTPClockQuality(
-                clockClass: byte.run(&rng),
-                clockAccuracy: byte.run(&rng),
-                offsetScaledLogVariance: UInt16(truncatingIfNeeded: word.run(&rng))
+                clockClass: byte.runInPlace(&rng),
+                clockAccuracy: byte.runInPlace(&rng),
+                offsetScaledLogVariance: UInt16(truncatingIfNeeded: word.runInPlace(&rng))
             ),
-            grandmasterPriority2: byte.run(&rng),
-            grandmasterIdentity: word.run(&rng),
-            stepsRemoved: UInt16(truncatingIfNeeded: word.run(&rng)),
-            timeSource: byte.run(&rng)
+            grandmasterPriority2: byte.runInPlace(&rng),
+            grandmasterIdentity: word.runInPlace(&rng),
+            stepsRemoved: UInt16(truncatingIfNeeded: word.runInPlace(&rng)),
+            timeSource: byte.runInPlace(&rng)
         ))
-    case 8: .signaling(targetPortIdentity: ports.run(&rng))
+    case 8: .signaling(targetPortIdentity: ports.runInPlace(&rng))
     default: .other(
-            messageType: [0x4, 0x5, 0x6, 0x7, 0xD, 0xE, 0xF][TestGen<Int>.int(in: 0...6).run(&rng)],
-            body: byte.array(ofCount: TestGen<Int>.int(in: 0...20)).run(&rng)
+            messageType: [0x4, 0x5, 0x6, 0x7, 0xD, 0xE, 0xF][TestGen<Int>.int(in: 0...6).runInPlace(&rng)],
+            body: byte.array(ofCount: TestGen<Int>.int(in: 0...20)).runInPlace(&rng)
         )
     }
 }
 
 private let messages = TestGen<PTPMessage> { rng in
-    let body = bodies.run(&rng)
-    let suffix: [UInt8] = if case .other = body { [] } else { byte.array(ofCount: TestGen<Int>.int(in: 0...12)).run(&rng) }
+    let body = bodies.runInPlace(&rng)
+    let suffix: [UInt8] = if case .other = body { [] } else { byte.array(ofCount: TestGen<Int>.int(in: 0...12)).runInPlace(&rng) }
     return PTPMessage(
         header: PTPHeader(
-            transportSpecific: byte.run(&rng) & 0x0F,
-            minorVersion: byte.run(&rng) & 0x0F,
-            domain: byte.run(&rng),
-            flags: PTPFlags(rawValue: UInt16(truncatingIfNeeded: word.run(&rng))),
-            correction: Int64(bitPattern: word.run(&rng)),
-            sourcePortIdentity: ports.run(&rng),
-            sequenceID: UInt16(truncatingIfNeeded: word.run(&rng)),
-            logMessageInterval: Int8(bitPattern: byte.run(&rng))
+            transportSpecific: byte.runInPlace(&rng) & 0x0F,
+            minorVersion: byte.runInPlace(&rng) & 0x0F,
+            domain: byte.runInPlace(&rng),
+            flags: PTPFlags(rawValue: UInt16(truncatingIfNeeded: word.runInPlace(&rng))),
+            correction: Int64(bitPattern: word.runInPlace(&rng)),
+            sourcePortIdentity: ports.runInPlace(&rng),
+            sequenceID: UInt16(truncatingIfNeeded: word.runInPlace(&rng)),
+            logMessageInterval: Int8(bitPattern: byte.runInPlace(&rng))
         ),
         body: body,
         suffix: suffix

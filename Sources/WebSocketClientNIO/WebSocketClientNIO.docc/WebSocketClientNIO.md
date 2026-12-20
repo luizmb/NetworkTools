@@ -17,7 +17,7 @@ which, with the event loop group, the application supplies at its boundary throu
 let world = WebSocketNIOWorld(group: group, random: SystemRandomNumberGenerator())
 let socket: Publisher<WebSocketConnection, WebSocketNIOError> = WebSocketConnection
     .nio(host: "192.168.1.20", port: 9001, path: "/mqtt", protocols: ["mqtt"], maximumMessageSize: 1 << 20, tls: nil)
-    .runReader(world)
+    .run(world)
 ```
 
 Pass a swift-nio-ssl `TLSConfiguration` as `tls` for `wss://`; `nil` means plain `ws://`.

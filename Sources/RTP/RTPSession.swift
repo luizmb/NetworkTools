@@ -95,16 +95,17 @@ public enum RTPSession {
             world.transport.bind(binding)
                 .mapError(RTPSendError.transport)
                 .flatMap { socket in
-                    now(world.clock)
+                    Publisher.now(clock: world.clock)
+                        .map { $0.offset }
                         .setFailureType(to: RTPSendError.self)
                         .flatMap { startedAt in
                             let sending = media
                                 .scan(Scheduled(progress: RTPSendProgress(sender: start, framesSent: 0))) { previous, media in
-                                    Scheduled(schedule(media).runStateful(previous.progress))
+                                    Scheduled(schedule(media).run(previous.progress))
                                 }
                                 .compactMap(\.packet)
                                 .setFailureType(to: RTPSendError.self)
-                                .flatMap(maxPublishers: 1) { scheduled in
+                                .flatMap { scheduled in
                                     wait(until: startedAt + (pacing?.offset(afterFrames: scheduled.dueFrames) ?? .zero), on: world.clock)
                                         .flatMap { _ in transmit(scheduled.packet, to: destination, on: socket) }
                                         .setFailureType(to: RTPSendError.self)
@@ -159,12 +160,9 @@ public enum RTPSession {
 
     /// Emits once `deadline` (as an offset on `clock`) has passed.
     private static func wait(until deadline: Duration, on clock: AnyClock<Duration>) -> Publisher<Void, Never> {
-        now(clock).flatMap { current in Publisher.just(()).delay(for: max(.zero, deadline - current), clock: clock) }
-    }
-
-    /// The clock, read when subscribed.
-    private static func now(_ clock: AnyClock<Duration>) -> Publisher<Duration, Never> {
-        Publisher { continuation in continuation.yield(clock.now.offset) }
+        Publisher.now(clock: clock)
+            .map { $0.offset }
+            .flatMap { current in Publisher.just(()).delay(for: max(.zero, deadline - current), clock: clock) }
     }
 }
 

@@ -17,7 +17,7 @@ public extension Listener {
     /// the listener's `accept` emits every accepted connection; cancelling it closes the socket.
     ///
     /// ```swift
-    /// let bound = Listener.nio(host: "0.0.0.0", port: 1883, tls: nil).runReader(NIOWorld(group: group))
+    /// let bound = Listener.nio(host: "0.0.0.0", port: 1883, tls: nil).run(NIOWorld(group: group))
     /// ```
     /// - Parameters:
     ///   - host: The address to bind (`0.0.0.0` for every interface).
@@ -26,7 +26,7 @@ public extension Listener {
     /// - Returns: A lazy publisher of the bound listener, waiting for its world.
     static func nio(host: String, port: Int, tls: TLSConfiguration?) -> Reader<NIOWorld, Publisher<BoundListener, TransportError>> {
         Reader { world in
-            serverContext(tls).flatMap(maxPublishers: 1) { context in
+            serverContext(tls).flatMap { context in
                 bind(host: host, port: port, group: world.group) { channel, accepted in
                     let (inbound, sink) = AsyncStream<Result<[UInt8], TransportError>>.makeStream()
                     if let context {
@@ -44,7 +44,7 @@ public extension Listener {
     ///
     /// ```swift
     /// let bound = Listener.nioWebSocket(host: "0.0.0.0", port: 9001, path: "/mqtt", maximumMessageSize: 1 << 20, tls: nil)
-    ///     .runReader(NIOWorld(group: group))
+    ///     .run(NIOWorld(group: group))
     /// ```
     /// - Parameters:
     ///   - host: The address to bind.
@@ -61,7 +61,7 @@ public extension Listener {
         tls: TLSConfiguration?
     ) -> Reader<NIOWorld, Publisher<BoundListener, TransportError>> {
         Reader { world in
-            serverContext(tls).flatMap(maxPublishers: 1) { context in
+            serverContext(tls).flatMap { context in
                 bindWebSocket(host: host, port: port, path: path, maximumMessageSize: maximumMessageSize, tls: context, group: world.group)
             }
         }

@@ -26,9 +26,9 @@ import UDP
     @Test func tellsWhichInterfacesCameAndWent() {
         let usb = SonyUSBInterface(name: "en7", ipv4: "1.0.0.2")
         let other = SonyUSBInterface(name: "en8", ipv4: nil)
-        let (first, seen) = SonyDiscoveryMachine.changes([usb]).runStateful([])
+        let (first, seen) = SonyDiscoveryMachine.changes([usb]).run([])
         #expect(first.added == [usb])
-        let (second, _) = SonyDiscoveryMachine.changes([other]).runStateful(seen)
+        let (second, _) = SonyDiscoveryMachine.changes([other]).run(seen)
         #expect(second.added == [other])
         #expect(second.removed == [usb])
     }
@@ -45,7 +45,7 @@ import UDP
             .serviceGone(name: "ILCE-7M4"),
         ]
         let events = sightings.reduce((events: [SonyDiscoveryEvent](), found: [SonyDiscoveredCamera]())) { fold, sighting in
-            let (events, found) = SonyDiscoveryMachine.events(sighting).runStateful(fold.found)
+            let (events, found) = SonyDiscoveryMachine.events(sighting).run(fold.found)
             return (fold.events + events, found)
         }.events
         #expect(events == [.found(wifi), .found(usb), .lost(usb), .lost(wifi)])
@@ -103,7 +103,7 @@ private func handshakeOnly(at host: String) -> TCPTransport {
                 receive: DeferredStream { inbound }.eraseToPublisher().setFailureType(to: TCPError.self),
                 send: { bytes in
                     .future { () async -> Result<Void, TCPError> in
-                        let packets = (try? PTPIPCodec.frames(bytes).runStateful([]).0.get()) ?? []
+                        let packets = (try? PTPIPCodec.frames(bytes).run([]).0.get()) ?? []
                         for packet in packets {
                             switch packet {
                             case .initCommandRequest:

@@ -12,7 +12,7 @@ import ReactiveConcurrency
 /// Running the HTTP server: a `Reader` of the routes' environment whose result is how the server ended.
 ///
 /// ```swift
-/// HTTPServer.start(port: 8080, router: myRouter).runReader(myEnv)
+/// HTTPServer.start(port: 8080, router: myRouter).run(myEnv)
 /// ```
 public typealias HTTPServer<Env> = Reader<Env, Result<Void, Error>>
 
@@ -21,7 +21,7 @@ public extension Reader where Environment: Sendable, Output == Result<Void, Erro
     /// shuts down or an error occurs.
     ///
     /// ```swift
-    /// HTTPServer.start(port: 8080, router: myRouter).runReader(myEnv)
+    /// HTTPServer.start(port: 8080, router: myRouter).run(myEnv)
     /// ```
     /// - Parameters:
     ///   - host: The address to listen on.

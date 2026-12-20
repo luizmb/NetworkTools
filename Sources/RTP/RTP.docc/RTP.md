@@ -39,9 +39,9 @@ application supplies:
 
 ```swift
 var rng = SystemRandomNumberGenerator()
-let start = RTPSenderState.random(payloadType: 96).run(&rng)
+let start = RTPSenderState.random(payloadType: 96).runInPlace(&rng)
 
-let (packet, next) = RTPSender.next(frame, frames: 352).runStateful(start)
+let (packet, next) = RTPSender.next(frame, frames: 352).run(start)
 ```
 
 ### Sending over UDP
@@ -54,10 +54,10 @@ out as an ``RTPSendDiagnostic`` and the stream goes on; ``RTPSendError`` is kept
 The socket opens on subscription and closes when the media ends or the subscription is cancelled.
 
 ```swift
-let world = RTPWorld(transport: UDPTransport.nio.runReader(udp), clock: ContinuousClock().eraseToAnyClock())
+let world = RTPWorld(transport: UDPTransport.nio.run(udp), clock: ContinuousClock().eraseToAnyClock())
 
 RTPSession.send(media, to: UDPEndpoint(host: "192.168.1.20", port: 6_000), binding: anyPort, start: start, pacing: RTPPacing(clockRate: 44_100))
-    .runReader(world) // Publisher<Either<RTPSendDiagnostic, RTPPacket>, RTPSendError>
+    .run(world) // Publisher<Either<RTPSendDiagnostic, RTPPacket>, RTPSendError>
 ```
 
 ### RTCP

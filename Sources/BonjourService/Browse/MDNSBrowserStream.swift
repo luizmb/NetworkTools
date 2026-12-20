@@ -35,7 +35,7 @@ public extension Bonjour<BonjourBrowseEvent, Error> {
             BonjourServiceInfo(name: instance.instanceName, type: type.description, domain: domainName.description, txt: instance.txt)
         }
         return MDNS.browse(serviceType: DNSName(labels: type.labels + domainName.labels), configuration: configuration)
-            .contramapEnvironment(\BonjourWorld.mdns)
+            .contramap(\BonjourWorld.mdns)
             .map { session in
                 session
                     .compactMap { $0.right }
@@ -65,7 +65,7 @@ public extension Bonjour<ResolvedServiceInfo, Error> {
     ) -> Bonjour<ResolvedServiceInfo, Error> {
         let instance = DNSName(labels: [service.name] + DNSName(service.type).labels + DNSName(service.domain).labels)
         return MDNS.resolve(instance: instance, timeout: .milliseconds(Int64(timeout * 1_000)), configuration: configuration)
-            .contramapEnvironment(\BonjourWorld.mdns)
+            .contramap(\BonjourWorld.mdns)
             .map { session in
                 session
                     .map { resolved in

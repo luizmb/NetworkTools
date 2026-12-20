@@ -13,7 +13,7 @@ import Testing
 
     @Test func wholePacketsInOneChunk() {
         let packets = Array(everyPacketV5.dropFirst())
-        let (result, stream) = PacketStream.feed(encoded(packets)).runStateful(empty)
+        let (result, stream) = PacketStream.feed(encoded(packets)).run(empty)
         #expect(result == .success(packets))
         #expect(stream.buffer.isEmpty)
     }
@@ -21,7 +21,7 @@ import Testing
     @Test func byteByByte() {
         let packets = everyPacketV5
         let (received, stream) = encoded(packets).reduce(([Packet](), empty)) { acc, byte in
-            let (result, next) = PacketStream.feed([byte]).runStateful(acc.1)
+            let (result, next) = PacketStream.feed([byte]).run(acc.1)
             return (acc.0 + ((try? result.get()) ?? []), next)
         }
         #expect(received == packets)
@@ -30,24 +30,24 @@ import Testing
 
     @Test func keepsAPartialPacket() {
         let all = encoded([.pingReq, .pingResp])
-        let (result, stream) = PacketStream.feed(Array(all.dropLast())).runStateful(empty)
+        let (result, stream) = PacketStream.feed(Array(all.dropLast())).run(empty)
         #expect(result == .success([.pingReq]))
         #expect(stream.buffer == [0xD0])
     }
 
     @Test func rejectsOversizedPacketsBeforeBuffering() {
         let small = PacketStream(version: .v5, maximumPacketSize: 10)
-        let (result, _) = PacketStream.feed([0x30, 0xFF, 0x7F]).runStateful(small)
+        let (result, _) = PacketStream.feed([0x30, 0xFF, 0x7F]).run(small)
         #expect(result == .failure(.packetTooLarge(16_386, maximum: 10)))
     }
 
     @Test func reportsMalformedRemainingLength() {
-        let (result, _) = PacketStream.feed([0x30, 0xFF, 0xFF, 0xFF, 0xFF, 0x01]).runStateful(empty)
+        let (result, _) = PacketStream.feed([0x30, 0xFF, 0xFF, 0xFF, 0xFF, 0x01]).run(empty)
         #expect(result == .failure(.decoding(.binary(.malformedVariableLength(offset: 1)))))
     }
 
     @Test func reportsInvalidPackets() {
-        let (result, _) = PacketStream.feed([0x00, 0x00]).runStateful(empty)
+        let (result, _) = PacketStream.feed([0x00, 0x00]).run(empty)
         #expect(result == .failure(.decoding(.reservedPacketType(0))))
     }
 }

@@ -7,7 +7,7 @@ import Testing
 /// Feeds chunks one after another from an empty buffer.
 private func feed(_ chunks: [[UInt8]], _ framing: RTPFraming) -> (frames: Result<[[UInt8]], RTPFramingError>, buffer: RTPFrameBuffer) {
     chunks.reduce((frames: Result<[[UInt8]], RTPFramingError>.success([]), buffer: RTPFrameBuffer())) { acc, chunk in
-        let (frames, buffer) = framing.feed(chunk).runStateful(acc.buffer)
+        let (frames, buffer) = framing.feed(chunk).run(acc.buffer)
         return (frames: acc.frames.flatMap { earlier in frames.map { earlier + $0 } }, buffer: buffer)
     }
 }
@@ -56,9 +56,9 @@ private func feed(_ chunks: [[UInt8]], _ framing: RTPFraming) -> (frames: Result
     @Test func randomFramesSurviveRandomChunking() {
         var rng = SplitMix64(seed: 4_571)
         for framing in [RTPFraming.rfc4571, .inclusiveLength] {
-            let frames = byteArray(upTo: 300).array(ofCount: 200).run(&rng)
+            let frames = byteArray(upTo: 300).array(ofCount: 200).runInPlace(&rng)
             let stream = frames.flatMap { (try? framing.encoder.run($0).get()) ?? [] }
-            let cuts = TestGen<Int>.int(in: 1...97).array(ofCount: stream.count).run(&rng)
+            let cuts = TestGen<Int>.int(in: 1...97).array(ofCount: stream.count).runInPlace(&rng)
             let chunks = cuts.reduce((chunks: [[UInt8]](), rest: stream[...])) { acc, cut in
                 (chunks: acc.chunks + (acc.rest.isEmpty ? [] : [Array(acc.rest.prefix(cut))]), rest: acc.rest.dropFirst(cut))
             }.chunks

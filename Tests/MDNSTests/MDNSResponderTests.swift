@@ -19,7 +19,7 @@ private let step = MDNSResponder.step(responderConfiguration)
 /// Feeds `inputs` from `state`, collecting every output.
 private func run(_ inputs: [MDNSResponderInput], from state: MDNSResponderState) -> (MDNSResponderOutput, MDNSResponderState) {
     inputs.reduce((MDNSResponderOutput.identity, state)) { acc, input in
-        let (output, next) = step(input).runStateful(acc.1)
+        let (output, next) = step(input).run(acc.1)
         return (acc.0 <> output, next)
     }
 }
@@ -122,7 +122,7 @@ private func simultaneousProbe(_ record: DNSResourceRecord) -> DNSMessage {
 
     @Test func randomProbeDelayStaysWithinTheRFCWindow() {
         var rng = SplitMix64(seed: 6_762)
-        let delays = MDNSResponderConfiguration.randomProbeDelay().array(ofCount: 200).run(&rng)
+        let delays = MDNSResponderConfiguration.randomProbeDelay().array(ofCount: 200).runInPlace(&rng)
         #expect(delays.allSatisfy { (.zero ... .milliseconds(250)).contains($0) })
         #expect(Set(delays).count > 50)
     }

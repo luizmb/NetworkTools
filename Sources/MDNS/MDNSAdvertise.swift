@@ -27,7 +27,8 @@ public extension MDNS {
             world.transport.bind(binding)
                 .mapError(MDNSError.transport)
                 .flatMap { socket in
-                    now(world.clock)
+                    Publisher.now(clock: world.clock)
+                        .map { $0.offset }
                         .setFailureType(to: MDNSError.self)
                         .flatMap { start in
                             respond(
@@ -56,15 +57,19 @@ public extension MDNS {
             .map { Either<MDNSDiagnostic, MDNSResponderInput>.right(.tick(at: $0.offset)) }
             .setFailureType(to: MDNSError.self)
         let stopping = stop.first()
-            .flatMap(maxPublishers: 1) { _ in now(world.clock) }
+            .flatMap { _ in Publisher.now(clock: world.clock)
+                .map { $0.offset }
+            }
             .map { Either<MDNSDiagnostic, MDNSResponderInput>.right(.stop(at: $0)) }
             .setFailureType(to: MDNSError.self)
         let received = socket.receive
             .mapError(MDNSError.transport)
-            .flatMap(maxPublishers: 1) { datagram -> Publisher<Either<MDNSDiagnostic, MDNSResponderInput>, MDNSError> in
+            .flatMap { datagram -> Publisher<Either<MDNSDiagnostic, MDNSResponderInput>, MDNSError> in
                 switch DNSCodec.decoder.run(datagram.payload) {
                 case let .success(message):
-                    now(world.clock).map { .right(.received(message, from: datagram.remote, at: $0)) }.setFailureType(to: MDNSError.self)
+                    Publisher.now(clock: world.clock)
+                        .map { .right(.received(message, from: datagram.remote, at: $0.offset)) }
+                        .setFailureType(to: MDNSError.self)
                 case let .failure(error):
                     .just(.left(.undecodable(datagram, error)))
                 }
@@ -76,13 +81,13 @@ public extension MDNS {
                     ResponderTransition(state: previous.state, output: .left(diagnostic), wasStopped: previous.state.phase == .stopped)
                 case let .right(input):
                     ResponderTransition(
-                        stepped: step(input).runStateful(previous.state),
+                        stepped: step(input).run(previous.state),
                         wasStopped: previous.state.phase == .stopped
                     )
                 }
             }
             .prefix { !$0.wasStopped }
-            .flatMap(maxPublishers: 1) { transition -> Publisher<Either<MDNSDiagnostic, MDNSResponderEvent>, MDNSError> in
+            .flatMap { transition -> Publisher<Either<MDNSDiagnostic, MDNSResponderEvent>, MDNSError> in
                 switch transition.output {
                 case let .left(diagnostic):
                     Publisher.sequence(diagnostic.map { [Either.left($0)] } ?? []).setFailureType(to: MDNSError.self)
@@ -90,7 +95,7 @@ public extension MDNS {
                     send(output.messages, on: socket).map { diagnostics in
                         diagnostics.map(Either.left) + output.events.map(Either.right)
                     }
-                    .flatMap(maxPublishers: 1) { Publisher.sequence($0).setFailureType(to: MDNSError.self) }
+                    .flatMap { Publisher.sequence($0).setFailureType(to: MDNSError.self) }
                 }
             }
     }

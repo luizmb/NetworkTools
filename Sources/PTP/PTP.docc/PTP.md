@@ -25,15 +25,15 @@ speaker follows it.
   master and slave); the Announce fields keep the standard's names.
 
 ```swift
-let world = PTPWorld(transport: UDPTransport.nio.runReader(udpWorld), clock: udpWorld.clock)
+let world = PTPWorld(transport: UDPTransport.nio.run(udpWorld), clock: udpWorld.clock)
 
 // Send time to AirPlay speakers (SETPEERS gives the hosts).
 PTPSession.timeTransmitter(PTPTimeTransmitterConfiguration(identity: identity), peers: peers)
-    .runReader(world)                  // Publisher<Either<PTPDiagnostic, PTPTimeTransmitterState>, …>
+    .run(world)                  // Publisher<Either<PTPDiagnostic, PTPTimeTransmitterState>, …>
 
 // Follow a time transmitter, as a clock.
 PTPSession.clock(PTPTimeReceiverConfiguration(identity: identity))
-    .runReader(world)                  // Publisher<PTPClock, PTPSessionError>
+    .run(world)                  // Publisher<PTPClock, PTPSessionError>
 ```
 
 ### Ports and privileges

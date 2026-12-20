@@ -7,7 +7,7 @@ import MQTT
 
 extension ClientMachine {
     static func receive(_ bytes: [UInt8], _ state: inout ClientState) -> [ClientCommand] {
-        let (decoded, stream) = PacketStream.feed(bytes).runStateful(state.link.stream)
+        let (decoded, stream) = PacketStream.feed(bytes).run(state.link.stream)
         state.link.stream = stream
         switch decoded {
         case let .success(packets):

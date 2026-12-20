@@ -16,7 +16,7 @@ func ok(_ id: UInt32 = 1, data: [UInt8] = []) -> PTPIPOperationResult {
 func drive(_ inputs: [PTPIPDriverInput<SonyCommand>], from state: SonyDriverState = SonyDriverState())
 -> (outputs: [PTPIPDriverOutput<SonyEvent>], state: SonyDriverState) {
     inputs.reduce((outputs: [PTPIPDriverOutput<SonyEvent>](), state: state)) { fold, input in
-        let (outputs, next) = SonyDriverMachine.step(input).runStateful(fold.state)
+        let (outputs, next) = SonyDriverMachine.step(input).run(fold.state)
         return (fold.outputs + outputs, next)
     }
 }

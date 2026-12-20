@@ -150,7 +150,7 @@ public enum PTPSession {
     ) -> Reader<PTPWorld, Publisher<PTPClock, PTPSessionError>> {
         Reader { world in
             timeReceiver(configuration, network: network)
-                .runReader(world)
+                .run(world)
                 .compactMap { $0.right.flatMap(PTPTimeReceiverEvent.prism.measured.preview) }
                 .map { PTPClock(local: world.clock, offset: $0.offset) }
         }
@@ -195,11 +195,11 @@ public enum PTPSession {
                 case let .left(diagnostic):
                     return Transition(state: previous.state, output: .left(diagnostic))
                 case let .right(input):
-                    let (result, state) = step(input).runStateful(previous.state)
+                    let (result, state) = step(input).run(previous.state)
                     return Transition(state: state, output: .right((sends: result.sends, reports: report(result.events, state))))
                 }
             }
-            .flatMap(maxPublishers: 1) { transition in
+            .flatMap { transition in
                 switch transition.output {
                 case let .left(diagnostic):
                     .just(.left(diagnostic))
@@ -212,15 +212,10 @@ public enum PTPSession {
             }
     }
 
-    /// The session clock, read when subscribed: a one-shot effect, not a value captured early.
-    private static func now(_ clock: AnyClock<Duration>) -> Publisher<Duration, Never> {
-        Publisher { continuation in continuation.yield(clock.now.offset) }
-    }
-
     /// A tick now, then one every `tick`.
     private static func ticks(every tick: Duration, _ world: PTPWorld) -> Publisher<Duration, PTPSessionError> {
-        now(world.clock)
-            .append(Publisher<AnyClock<Duration>.Instant, Never>.timer(every: tick, clock: world.clock).map(\.offset))
+        Publisher<AnyClock<Duration>.Instant, Never>.timer(every: tick, clock: world.clock, firstTick: .immediately)
+            .map(\.offset)
             .setFailureType(to: PTPSessionError.self)
     }
 
@@ -232,7 +227,7 @@ public enum PTPSession {
     ) -> Publisher<Either<PTPDiagnostic, (PTPMessage, from: String, at: Duration)>, PTPSessionError> {
         sockets.event.receive.merge(with: sockets.general.receive)
             .mapError(PTPSessionError.transport)
-            .flatMap(maxPublishers: 1) { datagram in
+            .flatMap { datagram in
                 switch PTPCodec.decoder.run(datagram.payload) {
                 case let .success(message):
                     arrival(of: datagram, world.clock)
@@ -248,7 +243,7 @@ public enum PTPSession {
         switch datagram.receivedAt {
         case let .clock(time): .just(time)
         case .kernel,
-             .none: now(clock)
+             .none: Publisher.now(clock: clock).map { $0.offset }
         }
     }
 
@@ -260,7 +255,7 @@ public enum PTPSession {
     ) -> Publisher<[PTPDiagnostic], PTPSessionError> {
         Publisher<PTPOutgoing, Never>
             .sequence(sends)
-            .flatMap(maxPublishers: 1) { outgoing -> Publisher<PTPDiagnostic?, Never> in
+            .flatMap { outgoing -> Publisher<PTPDiagnostic?, Never> in
                 switch PTPCodec.encoder.run(outgoing.message) {
                 case let .success(payload):
                     sockets.socket(outgoing.port)

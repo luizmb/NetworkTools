@@ -91,16 +91,16 @@ struct RequestTests {
     @Test func decodeBody_success() throws {
         struct Item: Codable, Equatable { let name: String }
         let body = Data(#"{"name":"test"}"#.utf8)
-        let result = Request(method: .POST, uri: "/", body: body).decodeBody(as: Item.self).runReader(JSONDecoder())
+        let result = Request(method: .POST, uri: "/", body: body).decodeBody(as: Item.self).run(JSONDecoder())
         #expect(try result.get() == Item(name: "test"))
     }
 
     @Test func decodeBody_failure() {
-        #expect(Request(method: .POST, uri: "/", body: Data("bad".utf8)).decodeBody(as: Int.self).runReader(JSONDecoder()).isFailure)
+        #expect(Request(method: .POST, uri: "/", body: Data("bad".utf8)).decodeBody(as: Int.self).run(JSONDecoder()).isFailure)
     }
 
     @Test func decodeBody_emptyBodyFails() {
-        #expect(Request(method: .POST, uri: "/", body: Data()).decodeBody(as: [String: String].self).runReader(JSONDecoder()).isFailure)
+        #expect(Request(method: .POST, uri: "/", body: Data()).decodeBody(as: [String: String].self).run(JSONDecoder()).isFailure)
     }
 }
 
@@ -244,7 +244,7 @@ struct RouteTests {
     private let factory: DictionaryDecoderFactory = StringKeyValueDecoder(params: [:])
 
     private func match<U: Decodable, Q: Decodable>(_ route: Route<U, Q>, _ request: Request) -> Result<MatchedRoute<U, Q>, ResponseError> {
-        route.match(request).runReader(factory)
+        route.match(request).run(factory)
     }
 
     @Test func matchesMethodAndPath() {
@@ -441,7 +441,7 @@ struct NIOServerTests {
     // tests that call runReader (and thus spin up an EventLoopGroup) on Linux.
     #if !os(Linux)
     @Test func httpServerStart_failsOnOutOfRangePort() {
-        #expect(HTTPServer.start(host: "127.0.0.1", port: 99_999, router: Router<Void>.empty).runReader(()).isFailure)
+        #expect(HTTPServer.start(host: "127.0.0.1", port: 99_999, router: Router<Void>.empty).run(()).isFailure)
     }
 
     // URLSession on Linux (FoundationNetworking) ignores timeoutInterval and hangs forever;
@@ -454,7 +454,7 @@ struct NIOServerTests {
             injecting: Void.self
         )
         Thread.detachNewThread {
-            _ = HTTPServer.start(port: port, router: frozenRouter).runReader(())
+            _ = HTTPServer.start(port: port, router: frozenRouter).run(())
         }
         try await Task.sleep(for: .milliseconds(300))
 
@@ -484,7 +484,7 @@ struct NIOServerTests {
                 injecting: Env.self
             )
         Thread.detachNewThread {
-            _ = HTTPServer.start(port: port, router: frozenRouter).runReader(Env(decoder: JSONDecoder()))
+            _ = HTTPServer.start(port: port, router: frozenRouter).run(Env(decoder: JSONDecoder()))
         }
         try await Task.sleep(for: .milliseconds(300))
 

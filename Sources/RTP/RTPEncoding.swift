@@ -60,10 +60,3 @@ public enum RTPWriter {
         <> RTPEncoder<[UInt8]>.raw.contramap(RTPPacket.lens.payload.get)
         <> padding.contramap(RTPPacket.lens.paddingLength.get)
 }
-
-extension Convert {
-    /// Fails with `check`'s error before running the conversion, when there is one.
-    func guarded(_ check: @escaping @Sendable (Input) -> Failure?) -> Convert {
-        Convert { input in check(input).map(Result.failure) ?? run(input) }
-    }
-}

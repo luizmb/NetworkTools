@@ -1,8 +1,8 @@
 # ``Core``
 
-Shared foundations for the NetworkTools suite — the `Convert` codec layer (`DataEncoder` /
-`DataDecoder` and their factories) and the binary parsing and encoding combinators every
-other package builds on.
+Shared foundations for the NetworkTools suite: the binary parsing and encoding primitives every
+protocol package builds on, over FP's `Parser` and `Convert`, and the JSON encoder and decoder
+factories.
 
 ## Overview
 

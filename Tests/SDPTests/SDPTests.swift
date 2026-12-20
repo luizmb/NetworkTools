@@ -99,7 +99,7 @@ a=fmtp:96 352 0 16 40 10 14 2 255 0 0 44100
     @Test func generatedDescriptionsRoundTrip() {
         var rng = SplitMix64(seed: 4_566)
         for _ in 0 ..< 500 {
-            let description = descriptions.run(&rng)
+            let description = descriptions.runInPlace(&rng)
             #expect(SDPCodec.encoder.run(description).mapError(never).flatMap(SDPCodec.decoder.run) == .success(description))
         }
     }
@@ -108,8 +108,8 @@ a=fmtp:96 352 0 16 40 10 14 2 255 0 0 44100
 private func never(_: Never) -> SDPDecodingError {}
 
 private let token = TestGen<String> { rng in
-    String((0 ..< TestGen<Int>.int(in: 1...8).run(&rng)).map { _ in
-        Character(Unicode.Scalar(UInt8(TestGen<Int>.int(in: 0x21...0x7E).run(&rng))))
+    String((0 ..< TestGen<Int>.int(in: 1...8).runInPlace(&rng)).map { _ in
+        Character(Unicode.Scalar(UInt8(TestGen<Int>.int(in: 0x21...0x7E).runInPlace(&rng))))
     })
 }
 
@@ -118,30 +118,39 @@ private let text = token.array(ofCount: TestGen<Int>.int(in: 1...4)).map { $0.jo
 private let number = TestGen<UInt64>.uint64()
 
 private let fields = TestGen<SDPField> { rng in
-    switch TestGen<Int>.int(in: 0...11).run(&rng) {
-    case 0: .information(text.run(&rng))
-    case 1: .uri(token.run(&rng))
-    case 2: .email(text.run(&rng))
-    case 3: .phone(text.run(&rng))
-    case 4: .connection(SDPConnection(networkType: token.run(&rng), addressType: token.run(&rng), address: token.run(&rng)))
-    case 5: .bandwidth(SDPBandwidth(type: wordToken.run(&rng), value: number.run(&rng)))
-    case 6: .timing(SDPTiming(start: number.run(&rng), stop: number.run(&rng)))
-    case 7: .repeatTimes(text.run(&rng))
-    case 8: .zones(text.run(&rng))
-    case 9: .key(text.run(&rng))
-    case 10: .attribute(SDPAttribute(name: wordToken.run(&rng), value: TestGen<Bool>.bool().run(&rng) ? text.run(&rng) : nil))
-    default: .other(type: "x", value: text.run(&rng))
+    switch TestGen<Int>.int(in: 0...11).runInPlace(&rng) {
+    case 0: .information(text.runInPlace(&rng))
+    case 1: .uri(token.runInPlace(&rng))
+    case 2: .email(text.runInPlace(&rng))
+    case 3: .phone(text.runInPlace(&rng))
+    case 4:
+        .connection(SDPConnection(
+            networkType: token.runInPlace(&rng),
+            addressType: token.runInPlace(&rng),
+            address: token.runInPlace(&rng)
+        ))
+    case 5: .bandwidth(SDPBandwidth(type: wordToken.runInPlace(&rng), value: number.runInPlace(&rng)))
+    case 6: .timing(SDPTiming(start: number.runInPlace(&rng), stop: number.runInPlace(&rng)))
+    case 7: .repeatTimes(text.runInPlace(&rng))
+    case 8: .zones(text.runInPlace(&rng))
+    case 9: .key(text.runInPlace(&rng))
+    case 10:
+        .attribute(SDPAttribute(
+            name: wordToken.runInPlace(&rng),
+            value: TestGen<Bool>.bool().runInPlace(&rng) ? text.runInPlace(&rng) : nil
+        ))
+    default: .other(type: "x", value: text.runInPlace(&rng))
     }
 }
 
 private let media = TestGen<SDPMedia> { rng in
     SDPMedia(
-        media: wordToken.run(&rng),
-        port: UInt16(truncatingIfNeeded: number.run(&rng)),
-        portCount: TestGen<Bool>.bool().run(&rng) ? TestGen<Int>.int(in: 1...8).run(&rng) : nil,
-        transport: token.run(&rng),
-        formats: token.array(ofCount: TestGen<Int>.int(in: 0...4)).run(&rng),
-        fields: fields.array(ofCount: TestGen<Int>.int(in: 0...5)).run(&rng)
+        media: wordToken.runInPlace(&rng),
+        port: UInt16(truncatingIfNeeded: number.runInPlace(&rng)),
+        portCount: TestGen<Bool>.bool().runInPlace(&rng) ? TestGen<Int>.int(in: 1...8).runInPlace(&rng) : nil,
+        transport: token.runInPlace(&rng),
+        formats: token.array(ofCount: TestGen<Int>.int(in: 0...4)).runInPlace(&rng),
+        fields: fields.array(ofCount: TestGen<Int>.int(in: 0...5)).runInPlace(&rng)
     )
 }
 
@@ -149,15 +158,15 @@ private let descriptions = TestGen<SessionDescription> { rng in
     SessionDescription(
         version: 0,
         origin: SDPOrigin(
-            username: token.run(&rng),
-            sessionID: token.run(&rng),
-            sessionVersion: token.run(&rng),
-            networkType: token.run(&rng),
-            addressType: token.run(&rng),
-            address: token.run(&rng)
+            username: token.runInPlace(&rng),
+            sessionID: token.runInPlace(&rng),
+            sessionVersion: token.runInPlace(&rng),
+            networkType: token.runInPlace(&rng),
+            addressType: token.runInPlace(&rng),
+            address: token.runInPlace(&rng)
         ),
-        name: text.run(&rng),
-        fields: fields.array(ofCount: TestGen<Int>.int(in: 0...6)).run(&rng),
-        media: media.array(ofCount: TestGen<Int>.int(in: 0...3)).run(&rng)
+        name: text.runInPlace(&rng),
+        fields: fields.array(ofCount: TestGen<Int>.int(in: 0...6)).runInPlace(&rng),
+        media: media.array(ofCount: TestGen<Int>.int(in: 0...3)).runInPlace(&rng)
     )
 }

@@ -71,7 +71,7 @@ func expectedConnect(_ options: ClientOptions) -> Packet {
 /// Runs inputs through the machine, returning every command and the final state.
 func run(_ inputs: [ClientInput], from state: ClientState) -> ([ClientCommand], ClientState) {
     inputs.reduce(([ClientCommand](), state)) { acc, input in
-        let (commands, next) = ClientMachine.step(input).runStateful(acc.1)
+        let (commands, next) = ClientMachine.step(input).run(acc.1)
         return (acc.0 + commands, next)
     }
 }

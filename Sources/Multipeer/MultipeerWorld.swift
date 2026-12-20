@@ -11,8 +11,8 @@ import ReactiveConcurrency
 /// A Multipeer operation: a `Reader` of ``MultipeerWorld`` whose result is a `Publisher`.
 ///
 /// ```swift
-/// Multipeer.browse(myselfAsPeer: me, serviceType: "myapp").runReader(.live)
-/// Multipeer.advertise(myselfAsPeer: me, serviceType: "myapp").runReader(.live)
+/// Multipeer.browse(myselfAsPeer: me, serviceType: "myapp").run(.live)
+/// Multipeer.advertise(myselfAsPeer: me, serviceType: "myapp").run(.live)
 /// ```
 public typealias Multipeer<Output: Sendable, Failure: Error> = Reader<MultipeerWorld, Publisher<Output, Failure>>
 

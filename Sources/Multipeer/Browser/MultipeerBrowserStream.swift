@@ -18,7 +18,7 @@ public extension Multipeer<MultipeerBrowserEvent, Error> {
     /// main run loop runs (see ``MultipeerWorld``).
     ///
     /// ```swift
-    /// Multipeer.browse(myselfAsPeer: me, serviceType: "myapp").runReader(.live)
+    /// Multipeer.browse(myselfAsPeer: me, serviceType: "myapp").run(.live)
     /// ```
     /// - Parameters:
     ///   - myselfAsPeer: This device's peer.

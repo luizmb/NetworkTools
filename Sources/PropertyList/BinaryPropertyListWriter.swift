@@ -63,7 +63,7 @@ enum BinaryPropertyListWriter {
         Stateful { next in
             next += 1
             let laid = children(value).map { child in
-                (reference: next, objects: numbered(child, referenceSize: referenceSize).run(&next))
+                (reference: next, objects: numbered(child, referenceSize: referenceSize).runInPlace(&next))
             }
             let own = node(referenceSize: referenceSize).run(Node(value: value, references: laid.map(\.reference))).get()
             return [own] + laid.flatMap(\.objects)
@@ -189,12 +189,12 @@ enum BinaryPropertyListWriter {
     }
 
     /// Writes the same bytes whatever the input.
-    static func constant<A>(_ bytes: [UInt8]) -> Encoder<A> {
+    static func constant<A: Sendable>(_ bytes: [UInt8]) -> Encoder<A> {
         .pure(bytes)
     }
 
     /// Chooses the encoder from the value being encoded (`ask >>- pick`).
-    static func select<A>(_ pick: @escaping (A) -> Encoder<A>) -> Encoder<A> {
+    static func select<A: Sendable>(_ pick: @escaping @Sendable (A) -> Encoder<A>) -> Encoder<A> {
         Convert<A, A, Never>(Result.success).flatMap(pick)
     }
 }

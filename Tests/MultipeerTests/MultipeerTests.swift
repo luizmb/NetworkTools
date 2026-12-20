@@ -85,8 +85,8 @@ struct BrowseAdvertiseTests {
         await confirmation(expectedCount: 0) { browsers in
             await confirmation(expectedCount: 0) { advertisers in
                 let world = countingWorld(browsers: browsers, advertisers: advertisers)
-                _ = Multipeer.browse(myselfAsPeer: peer, serviceType: "ms-test").runReader(world)
-                _ = Multipeer.advertise(myselfAsPeer: peer, serviceType: "ms-test").runReader(world)
+                _ = Multipeer.browse(myselfAsPeer: peer, serviceType: "ms-test").run(world)
+                _ = Multipeer.advertise(myselfAsPeer: peer, serviceType: "ms-test").run(world)
             }
         }
     }
@@ -95,10 +95,10 @@ struct BrowseAdvertiseTests {
         let serviceType = "nt-mptest"
         let advertiser = MCPeerID(displayName: "nt-mptest-advertiser")
         let advertise = Multipeer.advertise(myselfAsPeer: advertiser, serviceType: serviceType, discoveryInfo: ["k": "v"])
-            .runReader(.live)
+            .run(.live)
             .compactMap { _ in MultipeerBrowserEvent?.none }
         let found = await Multipeer.browse(myselfAsPeer: MCPeerID(displayName: "browser"), serviceType: serviceType)
-            .runReader(.live)
+            .run(.live)
             .merge(with: advertise)
             .filter { event in
                 guard case let .foundPeer(peer, _, _) = event else { return false }

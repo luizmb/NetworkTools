@@ -259,7 +259,7 @@ private struct Renderer {
 
     private mutating func fragment(_ name: String) -> Result<String, TemplateError> {
         if let cached = fragments[name] { return cached }
-        let loaded = loadFragment(name).runReader(env)
+        let loaded = loadFragment(name).run(env)
         fragments[name] = loaded
         return loaded
     }

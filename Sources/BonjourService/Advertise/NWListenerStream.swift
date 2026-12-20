@@ -22,7 +22,7 @@ public extension Bonjour<BonjourListenEvent, BonjourListenError> {
     ///
     /// ```swift
     /// Bonjour.listen(serviceType: "_myapp._tcp", serviceName: "Kitchen", txt: ["v": "1"], until: quit)
-    ///     .runReader(BonjourWorld.network(.tcp, queue: .main, runLoop: .main))
+    ///     .run(BonjourWorld.network(.tcp, queue: .main, runLoop: .main))
     /// ```
     ///
     /// - Parameters:

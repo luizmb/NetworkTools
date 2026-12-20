@@ -72,16 +72,16 @@ public extension BonjourWorld {
     ///
     /// ```swift
     /// let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
-    /// let world = BonjourWorld.nio(UDPNIOWorld(group: group, clock: ContinuousClock()))
-    /// Bonjour.browse(serviceType: "_airplay._tcp").runReader(world)
+    /// let world = BonjourWorld.nio(UDPNIOWorld(group: group, clock: ContinuousClock().eraseToAnyClock()))
+    /// Bonjour.browse(serviceType: "_airplay._tcp").run(world)
     /// ```
     /// - Parameter udp: The event loop group sockets run on, and the clock that both stamps
     ///   datagrams and times the mDNS querier and responder.
     /// - Returns: The world.
     static func nio(_ udp: UDPNIOWorld) -> BonjourWorld {
         BonjourWorld(
-            mdns: MDNSWorld(transport: UDPTransport.nio.runReader(udp), clock: udp.clock),
-            listener: TCPListener.nio.runReader(TCPNIOWorld(group: udp.group)),
+            mdns: MDNSWorld(transport: UDPTransport.nio.run(udp), clock: udp.clock),
+            listener: TCPListener.nio.run(TCPNIOWorld(group: udp.group)),
             host: .systemHost,
             entropy: Publisher { continuation async throws(Never) in
                 continuation.yield(AnyRandomNumberGenerator(SystemRandomNumberGenerator()))

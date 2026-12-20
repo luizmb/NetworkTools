@@ -14,7 +14,7 @@ private func run<State, Input, Event>(
     from state: State
 ) -> (step: PTPStep<Event>, state: State) {
     inputs.reduce((step: PTPStep<Event>(), state: state)) { fold, input in
-        let (next, state) = step(input).runStateful(fold.state)
+        let (next, state) = step(input).run(fold.state)
         return (step: fold.step <> next, state: state)
     }
 }
@@ -95,7 +95,7 @@ private func message(
             .delayResponse(receiveTimestamp: PTPTimestamp(seconds: 15, nanoseconds: 5_000_000), requestingPortIdentity: receiverIdentity),
             sequence: 0
         )
-        let (measured, after) = step(.received(response, from: "m", at: .seconds(10) + .milliseconds(6))).runStateful(state)
+        let (measured, after) = step(.received(response, from: "m", at: .seconds(10) + .milliseconds(6))).run(state)
         #expect(measured.events == [.measured(PTPMeasurement(offset: .seconds(5), meanPathDelay: .milliseconds(2)))])
         #expect(after.pathDelay == .milliseconds(2))
         #expect(after.delay == nil)
@@ -112,7 +112,7 @@ private func message(
             message(.sync(originTimestamp: PTPTimestamp(seconds: 20, nanoseconds: 0)), correction: 65_536 * 1_000_000),
             from: "m",
             at: .seconds(15) + .milliseconds(500)
-        )).runStateful(state)
+        )).run(state)
         #expect(result.events == [.measured(PTPMeasurement(offset: .seconds(4) + .milliseconds(503), meanPathDelay: .milliseconds(2)))])
         #expect(result.sends.isEmpty)
     }
@@ -209,7 +209,7 @@ private func message(
 
     @Test func aDelayRequestIsAnswered() {
         let request = message(.delayRequest(originTimestamp: .zero), from: receiverIdentity, sequence: 42, correction: 99)
-        let (result, _) = step(.received(request, from: "s", at: .seconds(3) + .microseconds(250))).runStateful(PTPTimeTransmitterState())
+        let (result, _) = step(.received(request, from: "s", at: .seconds(3) + .microseconds(250))).run(PTPTimeTransmitterState())
         let received = PTPTimestamp(seconds: 1_003, nanoseconds: 250_000)
         let expected = PTPOutgoing(
             message: PTPMessage(
@@ -236,7 +236,7 @@ private func message(
         var measurements: [PTPMeasurement] = []
         var inFlight: [(arrival: Duration, toTransmitter: Bool, message: PTPMessage)] = []
         for tick in stride(from: 0, through: 3_000, by: 125).map(Duration.milliseconds) {
-            let (sent, transmitter) = transmitterStep(.tick(tick)).runStateful(transmitterState)
+            let (sent, transmitter) = transmitterStep(.tick(tick)).run(transmitterState)
             transmitterState = transmitter
             inFlight += sent.sends.map { (arrival: tick + path, toTransmitter: false, message: $0.message) }
             while let next = inFlight.indices.min(by: { inFlight[$0].arrival < inFlight[$1].arrival }),
@@ -244,13 +244,13 @@ private func message(
                 let delivery = inFlight.remove(at: next)
                 if delivery.toTransmitter {
                     let (reply, transmitter) = transmitterStep(.received(delivery.message, from: "receiver", at: delivery.arrival))
-                        .runStateful(transmitterState)
+                        .run(transmitterState)
                     transmitterState = transmitter
                     inFlight += reply.sends.map { (arrival: delivery.arrival + path, toTransmitter: false, message: $0.message) }
                 } else {
                     let local = delivery.arrival - skew
                     let input = PTPTimeReceiverInput.received(delivery.message, from: "transmitter", at: local)
-                    let (reply, receiver) = receiverStep(input).runStateful(receiverState)
+                    let (reply, receiver) = receiverStep(input).run(receiverState)
                     receiverState = receiver
                     measurements += reply.events.compactMap(\.measured)
                     inFlight += reply.sends.map { (arrival: delivery.arrival + path, toTransmitter: true, message: $0.message) }

@@ -25,7 +25,7 @@ import Testing
                 }
             }
         )
-        .runReader(world)
+        .run(world)
         .handleEvents(receiveOutput: { if case .registered = $0 { stop.yield(()) } })
         .map { event in
             switch event {

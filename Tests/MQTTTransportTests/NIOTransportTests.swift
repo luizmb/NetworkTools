@@ -23,7 +23,7 @@ final class TinyBroker: ChannelInboundHandler, @unchecked Sendable {
 
     func channelRead(context: ChannelHandlerContext, data: NIOAny) {
         var buffer = unwrapInboundIn(data)
-        let (result, next) = PacketStream.feed(buffer.readBytes(length: buffer.readableBytes) ?? []).runStateful(stream)
+        let (result, next) = PacketStream.feed(buffer.readBytes(length: buffer.readableBytes) ?? []).run(stream)
         stream = next
         for packet in (try? result.get()) ?? [] {
             for reply in replies(packet) {
@@ -85,7 +85,7 @@ func subscribeAndReceive(over transport: Transport) async throws -> [ClientEvent
         loopbackOptions,
         requests: [ClientRequest.subscribe([Subscription(filter: filter, options: .qos(.atMostOnce))], properties: [])].publisher
     )
-    .runReader(ClientWorld(transport: transport, clock: const(.empty())))
+    .run(ClientWorld(transport: transport, clock: const(.empty())))
     .prefix(3)
     .collect()
     .firstResultTask()

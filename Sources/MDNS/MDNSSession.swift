@@ -75,7 +75,8 @@ public enum MDNS {
             world.transport.bind(binding)
                 .mapError(MDNSError.transport)
                 .flatMap { socket in
-                    now(world.clock)
+                    Publisher.now(clock: world.clock)
+                        .map { $0.offset }
                         .setFailureType(to: MDNSError.self)
                         .map { MDNSQuerier.initial(query, configuration: configuration, at: $0) }
                         .flatMap { initial in run(initial, configuration, socket: socket, world: world) }
@@ -138,10 +139,10 @@ public enum MDNS {
             .scan(Transition(state: initial, output: .right([]))) { previous, input in
                 switch input {
                 case let .left(diagnostic): Transition(state: previous.state, output: .left(diagnostic))
-                case let .right(input): Transition(step(input).runStateful(previous.state))
+                case let .right(input): Transition(step(input).run(previous.state))
                 }
             }
-            .flatMap(maxPublishers: 1) { transition in
+            .flatMap { transition in
                 switch transition.output {
                 case let .left(diagnostic):
                     .just(.left(diagnostic))
@@ -153,19 +154,13 @@ public enum MDNS {
             }
     }
 
-    /// The session clock, read when subscribed: a one-shot effect, not a value captured early.
-    static func now(_ clock: AnyClock<Duration>) -> Publisher<Duration, Never> {
-        Publisher { continuation in continuation.yield(clock.now.offset) }
-    }
-
     /// A tick now, then one every `tick`.
     private static func ticks(
         every tick: Duration,
         _ world: MDNSWorld
     ) -> Publisher<Either<MDNSDiagnostic, MDNSQuerierInput>, MDNSError> {
-        now(world.clock)
-            .append(Publisher<AnyClock<Duration>.Instant, Never>.timer(every: tick, clock: world.clock).map { $0.offset })
-            .map { .right(.tick(at: $0)) }
+        Publisher<AnyClock<Duration>.Instant, Never>.timer(every: tick, clock: world.clock, firstTick: .immediately)
+            .map { .right(.tick(at: $0.offset)) }
             .setFailureType(to: MDNSError.self)
     }
 
@@ -176,10 +171,10 @@ public enum MDNS {
     ) -> Publisher<Either<MDNSDiagnostic, MDNSQuerierInput>, MDNSError> {
         socket.receive
             .mapError(MDNSError.transport)
-            .flatMap(maxPublishers: 1) { datagram in
+            .flatMap { datagram in
                 switch DNSCodec.decoder.run(datagram.payload) {
                 case let .success(message):
-                    now(clock).map { .right(.received(message, at: $0)) }.setFailureType(to: MDNSError.self)
+                    Publisher.now(clock: clock).map { .right(.received(message, at: $0.offset)) }.setFailureType(to: MDNSError.self)
                 case let .failure(error):
                     .just(.left(.undecodable(datagram, error)))
                 }

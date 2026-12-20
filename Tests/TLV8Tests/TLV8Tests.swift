@@ -71,12 +71,13 @@ private let specBytes: [UInt8] = [0x06, 0x01, 0x03]
         var rng = SplitMix64(seed: 14)
         let item = TestGen<TLV8Item> { rng in
             TLV8Item(
-                type: byte.run(&rng) % 0xFF,
-                value: byte.array(ofCount: TestGen<Int?>.element(of: [0, 1, 254, 255, 256, 510, 600, 1_024]).map { $0 ?? 0 }).run(&rng)
+                type: byte.runInPlace(&rng) % 0xFF,
+                value: byte.array(ofCount: TestGen<Int?>.element(of: [0, 1, 254, 255, 256, 510, 600, 1_024]).map { $0 ?? 0 })
+                    .runInPlace(&rng)
             )
         }
         for _ in 0 ..< 500 {
-            let items = separated(item.array(ofCount: TestGen<Int>.int(in: 0...6)).run(&rng))
+            let items = separated(item.array(ofCount: TestGen<Int>.int(in: 0...6)).runInPlace(&rng))
             #expect(TLV8Codec.encoder.run(items).mapError(never).flatMap(TLV8Codec.decoder.run) == .success(items))
         }
     }

@@ -38,7 +38,7 @@ private func options(_ name: String) -> ClientOptions {
         let remote = try await bindNIO(group: group)
         let brokers = [local, remote].map { bound in
             MQTTBroker.serve(BrokerOptions(), policy: .open, publications: .empty())
-                .runReader(BrokerWorld(listener: bound.listener, clock: bridgeTicks))
+                .run(BrokerWorld(listener: bound.listener, clock: bridgeTicks))
                 .sink(receiveCompletion: { _ in }, receiveValue: { _ in })
         }
 
@@ -58,7 +58,7 @@ private func options(_ name: String) -> ClientOptions {
             remotePrefix: "home/"
         )
         let bridge = MQTTBridge.run(rules: [rule], local: options("bridge-local"), remote: options("bridge-remote"))
-            .runReader(BridgeWorld(local: localWorld, remote: remoteWorld))
+            .run(BridgeWorld(local: localWorld, remote: remoteWorld))
 
         let watched = try #require(TopicFilter(rawValue: "home/printer/+"))
         let status = try #require(TopicName(rawValue: "printer/status"))
@@ -66,10 +66,10 @@ private func options(_ name: String) -> ClientOptions {
             options("watcher"),
             requests: [ClientRequest.subscribe([Subscription(filter: watched, options: .qos(.atLeastOnce))], properties: [])].publisher
         )
-        .runReader(remoteWorld)
+        .run(remoteWorld)
         // Retained, so the message reaches the remote side however the three sessions interleave.
         let message = OutgoingMessage(topic: status, payload: Array("printing".utf8), qos: .atLeastOnce, retain: true, properties: [])
-        let publisher = MQTTClient.session(options("printer"), requests: [ClientRequest.publish(message)].publisher).runReader(localWorld)
+        let publisher = MQTTClient.session(options("printer"), requests: [ClientRequest.publish(message)].publisher).run(localWorld)
 
         let received = await subscriber
             .compactMap { event -> String? in

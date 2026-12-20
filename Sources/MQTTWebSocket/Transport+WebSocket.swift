@@ -20,7 +20,7 @@ public extension Transport {
     /// let transport = Transport.webSocket {
     ///     WebSocketConnection
     ///         .nio(host: "192.168.1.20", port: 9001, path: "/mqtt", protocols: ["mqtt"], maximumMessageSize: 1 << 20, tls: nil)
-    ///         .runReader(world)
+    ///         .run(world)
     /// }
     /// ```
     /// - Parameter open: Opens the WebSocket when subscribed; its failure becomes
@@ -54,7 +54,7 @@ private func webSocketConnection(_ socket: WebSocketConnection) -> TransportConn
     TransportConnection(
         receive: socket.receive
             .mapError { TransportError.connectionLost(String(describing: $0)) }
-            .flatMap(maxPublishers: 1, bytes),
+            .flatMap(bytes),
         send: { payload in
             socket.send(.data(Data(payload))).mapError { TransportError.sendFailed(String(describing: $0)) }
         },

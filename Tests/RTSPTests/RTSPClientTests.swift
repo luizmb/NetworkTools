@@ -12,7 +12,7 @@ private func bytes(_ text: String) -> [UInt8] { Array(text.utf8) }
 private func step(_ inputs: [RTSPClientInput],
                   from state: RTSPClientState = RTSPClientState()) -> (commands: [RTSPClientCommand], state: RTSPClientState) {
     inputs.reduce((commands: [RTSPClientCommand](), state: state)) { fold, input in
-        let (commands, state) = RTSPClientMachine.step(input).runStateful(fold.state)
+        let (commands, state) = RTSPClientMachine.step(input).run(fold.state)
         return (fold.commands + commands, state)
     }
 }
@@ -137,7 +137,7 @@ private let server = TCPEndpoint(host: "10.0.0.2", port: 7_000)
             RTSPRequest(method: .get, uri: "/info"),
         ])
         let events = await RTSPClient.session(to: server, requests: requests)
-            .runReader(RTSPWorld(transport: echoServer()))
+            .run(RTSPWorld(transport: echoServer()))
             .collect()
             .firstResultTask()
             .run()
@@ -156,7 +156,7 @@ private let server = TCPEndpoint(host: "10.0.0.2", port: 7_000)
         ])
         let wire = Untagging()
         let events = await RTSPClient.session(to: server, layer: counterTagging, requests: requests)
-            .runReader(RTSPWorld(transport: wire.wrapping(echoServer())))
+            .run(RTSPWorld(transport: wire.wrapping(echoServer())))
             .collect()
             .firstResultTask()
             .run()
@@ -171,7 +171,7 @@ private let server = TCPEndpoint(host: "10.0.0.2", port: 7_000)
             inbound: { .pure(.success($0)) }
         )
         let result = await RTSPClient.session(to: server, layer: refusing, requests: .just(RTSPRequest(method: .options, uri: "*")))
-            .runReader(RTSPWorld(transport: echoServer()))
+            .run(RTSPWorld(transport: echoServer()))
             .collect()
             .firstResultTask()
             .run()
@@ -197,7 +197,7 @@ private let server = TCPEndpoint(host: "10.0.0.2", port: 7_000)
             control: { key in .switchOn(key, using: tag) },
             actions: actions
         )
-        .runReader(RTSPWorld(transport: wire.wrapping(echoServer())))
+        .run(RTSPWorld(transport: wire.wrapping(echoServer())))
         .handleEvents(receiveOutput: { event in
             guard case let .response(_, request) = event, request.uri == "/pair-verify" else { return }
             application.yield(.layer(0xEE))
@@ -218,7 +218,7 @@ private let server = TCPEndpoint(host: "10.0.0.2", port: 7_000)
 
     @Test func aFailedConnectionFailsTheSession() async {
         let result = await RTSPClient.session(to: server, requests: .empty())
-            .runReader(RTSPWorld(transport: .unavailable))
+            .run(RTSPWorld(transport: .unavailable))
             .collect()
             .firstResultTask()
             .run()

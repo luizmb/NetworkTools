@@ -21,7 +21,7 @@ public extension ByteStreamLayer {
     ///
     /// ```swift
     /// let encrypted: @Sendable (EncryptedStreamKeys) -> ByteStreamLayer<EncryptedStreamState, TCPError> = { keys in
-    ///     EncryptedFraming.layer(keys).runReader(world).mapError { $0.tcpError }
+    ///     EncryptedFraming.layer(keys).run(world).mapError { $0.tcpError }
     /// }
     /// let layer = ByteStreamLayer.switchable(encrypted)
     /// ```
@@ -76,7 +76,7 @@ extension SwitchableLayerState {
             case .plain:
                 return .success(bytes)
             case let .switched(keys, inner):
-                let (result, next) = make(keys)[keyPath: direction](bytes).runStateful(inner)
+                let (result, next) = make(keys)[keyPath: direction](bytes).run(inner)
                 state = .switched(keys: keys, state: next)
                 return result
             }

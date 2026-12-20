@@ -34,7 +34,7 @@ private final class RecordingNetService: NetService, @unchecked Sendable {
             listenerQueue: DispatchQueue(label: "listen-test")
         )
         let ghost = BonjourServiceInfo(name: "NetworkTools ghost", type: "_ntnothing._tcp.", domain: "local.")
-        let resolve = Bonjour.resolve(ghost, timeout: 30).runReader(world)
+        let resolve = Bonjour.resolve(ghost, timeout: 30).run(world)
 
         let start = Date()
         await withTaskGroup(of: Void.self) { group in

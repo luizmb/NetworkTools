@@ -101,26 +101,26 @@ private func bytes(_ text: String) -> [UInt8] { Array(text.utf8) }
         var rng = SplitMix64(seed: 2_326)
         let token = TestGen<String> { rng in
             let letters = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_/.*")
-            return String((0 ..< TestGen<Int>.int(in: 1...12).run(&rng)).map { _ in
-                letters[TestGen<Int>.int(in: 0 ... letters.count - 1).run(&rng)]
+            return String((0 ..< TestGen<Int>.int(in: 1...12).runInPlace(&rng)).map { _ in
+                letters[TestGen<Int>.int(in: 0 ... letters.count - 1).runInPlace(&rng)]
             })
         }
         let value = token.array(ofCount: TestGen<Int>.int(in: 1...3)).map { $0.joined(separator: " ") }
-        let header = TestGen<RTSPHeader> { rng in RTSPHeader(name: token.run(&rng).replacingColons, value: value.run(&rng)) }
+        let header = TestGen<RTSPHeader> { rng in RTSPHeader(name: token.runInPlace(&rng).replacingColons, value: value.runInPlace(&rng)) }
         let headers = header.array(ofCount: TestGen<Int>.int(in: 0...5)).map(RTSPHeaders.init)
         let body = TestGen<UInt64>.uint64().map(UInt8.init(truncatingIfNeeded:)).array(ofCount: TestGen<Int>.int(in: 0...64))
         for _ in 0 ..< 300 {
             let request = RTSPRequest(
-                method: RTSPMethod(rawValue: token.run(&rng)),
-                uri: token.run(&rng),
-                headers: headers.run(&rng),
-                body: body.run(&rng)
+                method: RTSPMethod(rawValue: token.runInPlace(&rng)),
+                uri: token.runInPlace(&rng),
+                headers: headers.runInPlace(&rng),
+                body: body.runInPlace(&rng)
             )
             let response = RTSPResponse(
-                statusCode: TestGen<Int>.int(in: 100...599).run(&rng),
-                reason: value.run(&rng),
-                headers: headers.run(&rng),
-                body: body.run(&rng)
+                statusCode: TestGen<Int>.int(in: 100...599).runInPlace(&rng),
+                reason: value.runInPlace(&rng),
+                headers: headers.runInPlace(&rng),
+                body: body.runInPlace(&rng)
             )
             let cleanRequest = request.with(headers: request.headers.removing("Content-Length"))
             let cleanResponse = response.with(headers: response.headers.removing("Content-Length"))

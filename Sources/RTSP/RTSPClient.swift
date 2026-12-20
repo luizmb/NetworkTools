@@ -19,12 +19,12 @@ public struct RTSPWorld: Sendable {
 /// An RTSP client session as a stream transducer, like `MQTTClient`.
 ///
 /// ```swift
-/// let world = RTSPWorld(transport: TCPTransport.nio.runReader(TCPNIOWorld(group: group)))
+/// let world = RTSPWorld(transport: TCPTransport.nio.run(TCPNIOWorld(group: group)))
 /// let events = RTSPClient.session(
 ///     to: TCPEndpoint(host: "192.168.1.30", port: 7000),
 ///     headers: ["User-Agent": "AirPlay/680.6"],
 ///     requests: requests
-/// ).runReader(world)
+/// ).run(world)
 /// ```
 ///
 /// Subscribing connects; every request from `requests` is sent in order with the next `CSeq`
@@ -97,7 +97,7 @@ public enum RTSPClient {
         Reader { world in
             world.transport.connect(endpoint)
                 .mapError(RTSPClientError.connection)
-                .flatMap(maxPublishers: 1) { connection in
+                .flatMap { connection in
                     run(connection, layer: layer, control: control, initial: RTSPClientState(headers: headers), actions: actions)
                 }
         }
@@ -120,11 +120,11 @@ public enum RTSPClient {
             .append(.client(.requestsFinished))
             .merge(with: received)
             .scan((state: RTSPLayered(client: initial, layer: layer.initial), commands: [RTSPClientCommand]())) { fold, input in
-                let (commands, state) = step(input).runStateful(fold.state)
+                let (commands, state) = step(input).run(fold.state)
                 return (state: state, commands: commands)
             }
             .setFailureType(to: RTSPClientError.self)
-            .flatMap(maxPublishers: 1) { fold in perform(fold.commands, on: connection) }
+            .flatMap { fold in perform(fold.commands, on: connection) }
             .prefix { $0 != nil }
             .compactMap { $0 }
     }

@@ -12,7 +12,7 @@ public extension NetService {
     ///
     /// ```swift
     /// let publisher = NetService(domain: "local.", type: "_http._tcp.", name: "My Server")
-    ///     Bonjour.resolve(info).runReader(bonjour)
+    ///     Bonjour.resolve(info).run(bonjour)
     ///
     /// publisher
     ///     .compactMap { event -> [String]? in

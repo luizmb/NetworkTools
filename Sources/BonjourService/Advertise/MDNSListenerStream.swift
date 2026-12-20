@@ -24,7 +24,7 @@ public extension Bonjour<BonjourListenEvent, BonjourListenError> {
     ///
     /// ```swift
     /// Bonjour.listen(serviceType: "_myapp._tcp", serviceName: "Kitchen", txt: ["v": "1"], until: quit)
-    ///     .runReader(BonjourWorld.nio(UDPNIOWorld(group: group, clock: ContinuousClock())))
+    ///     .run(BonjourWorld.nio(UDPNIOWorld(group: group, clock: ContinuousClock().eraseToAnyClock())))
     /// ```
     ///
     /// - Parameters:
@@ -44,20 +44,20 @@ public extension Bonjour<BonjourListenEvent, BonjourListenError> {
         configuration: MDNSResponderConfiguration = .standard
     ) -> Bonjour<BonjourListenEvent, BonjourListenError> {
         Reader { world in
-            world.host.flatMap(maxPublishers: 1) { host in
-                world.entropy.first().setFailureType(to: BonjourListenError.self).flatMap(maxPublishers: 1) { random in
+            world.host.flatMap { host in
+                world.entropy.first().setFailureType(to: BonjourListenError.self).flatMap { random in
                     world.listener.listen(port)
                         .mapError { BonjourListenError.failed(error: $0) }
-                        .flatMap(maxPublishers: 1) { listening in
+                        .flatMap { listening in
                             MDNS.advertise(
                                 advertisement(serviceType, serviceName, port: listening.port, txt: txt, host: host),
                                 configuration: MDNSResponderConfiguration.lens.probeDelay.set(
                                     configuration,
-                                    MDNSResponderConfiguration.randomProbeDelay().runStateful(random).0
+                                    MDNSResponderConfiguration.randomProbeDelay().run(random).0
                                 ),
                                 until: stop
                             )
-                            .runReader(world.mdns)
+                            .run(world.mdns)
                             .compactMap { $0.right.flatMap(ListenStep.init) }
                             .mapError { BonjourListenError.failed(error: $0) }
                             .merge(with: listening.accepted
