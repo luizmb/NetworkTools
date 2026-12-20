@@ -19,7 +19,8 @@ A suite of Swift packages for HTML templating, HTTP client networking, and HTTP 
 - [HTMLTemplating](#htmltemplating) — file-based HTML template engine with `{{}}` directives
 - [Multipeer](#multipeer) — `MultipeerConnectivity` wrapper exposing advertiser/browser/session events as `Publisher`s
 - [NetworkClient](#networkclient) — composable HTTP client: one `HTTPClient` type + pure decorators for mocking, recording, and replaying
-- [NetworkServer](#networkserver) — embedded NIO-backed HTTP server with a typed functional routing DSL, streamed responses (Server-Sent Events via `SSE`) and WebSocket routes
+- [HTTPRouting](#httprouting) — routes that both match requests and build them, from one description (invertible syntax)
+- [NetworkServer](#networkserver) — embedded NIO-backed HTTP server serving `HTTPRouting` routes, with streamed responses (Server-Sent Events via `SSE`) and WebSocket routes
 - [WebSocketClient](#websocketclient) — full-duplex WebSocket client exposing a `WebSocketConnection` with `Publisher`-based receive/send; `WebSocketClientNIO` opens one over swift-nio
 - [BonjourService](#bonjourservice) — Bonjour discovery and advertising exposed as `Publisher` streams; browse and resolve on Linux and Android through `MDNS`
 - [UDP](#udp) — protocol-neutral UDP datagram transport (`UDP`), with SwiftNIO (`UDPNIO`) and POSIX (`UDPPosix`, kernel receive timestamps) backends
@@ -44,6 +45,7 @@ Android on an emulator, Windows); ❌ means the product does nothing there.
 | **Core** | ✅ | ✅ | ✅ | ✅ | Pure `FP` + Foundation |
 | **HTMLTemplating** | ✅ | ✅ | ✅ | ✅ | Pure `FP` + Foundation |
 | **NetworkClient** | ✅ | ✅ | ✅ | ✅ | `URLSession` (`FoundationNetworking` off Apple) |
+| **HTTPRouting** | ✅ | ✅ | ✅ | ✅ | Request routes that parse and print — pure `FP` |
 | **NetworkServer** | ✅ | ✅ | ✅ | ❌ | swift-nio; `NIOPosix` has no Windows support |
 | **SSE** | ✅ | ✅ | ✅ | ✅ | Server-Sent Events codec — pure |
 | **WebSocketClient** | ✅ | ✅ | ✅ | ❌ | `URLSessionWebSocketTask` on Apple; anywhere else through `WebSocketClientNIO` |
@@ -89,6 +91,7 @@ Add individual products to your targets as needed:
 .product(name: "Core",            package: "NetworkTools"),
 .product(name: "HTMLTemplating",  package: "NetworkTools"),
 .product(name: "NetworkClient",   package: "NetworkTools"),
+.product(name: "HTTPRouting",     package: "NetworkTools"),
 .product(name: "NetworkServer",   package: "NetworkTools"),
 .product(name: "SSE",             package: "NetworkTools"),
 .product(name: "WebSocketClient", package: "NetworkTools"),
@@ -352,7 +355,7 @@ public typealias DataDecoder<D: Decodable> = Convert<Data, D, DecodingError>
 // I -> Result<Data, EncodingError>
 public typealias DataEncoder<I: Encodable> = Convert<I, Data, EncodingError>
 
-// [String: String] -> Result<D, DecodingError>  (used by NetworkServer routing)
+// [String: String] -> Result<D, DecodingError>
 public typealias DictionaryDecoder<D: Decodable> = Convert<[String: String], D, DecodingError>
 ```
 
@@ -502,40 +505,86 @@ let client = HTTPClient.override(
 
 Two composable atoms drive the decorators: `RequestMatch` (`.method`/`.path`/`.query`/`.header`/`.pathRegex`, combined with `&&`/`||`/`!`) and `StubResponse` (`.ok`/`.status`/`.json`/`.failure` + `.withStatus`/`.withHeader`/`.withBody`, composed with `<>`). See the [Mocking, Recording & Replaying](https://ios.lu/NetworkTools/documentation/networkclient/mockingrecordingreplaying) guide for the full walkthrough.
 
-## NetworkServer
+## HTTPRouting
 
-An embedded HTTP server built on swift-nio (`NIOPosix`), with a **typed, functional routing DSL**. A `Router<Env>` is a value: routes compose left-to-right with Kleisli `>=>` (match -> decode body -> handle) and alternate with `<|>`. Each step is a Kleisli arrow into the `ReaderTPublisher` stack (`RouteEffect<Env, O>`), so `>=>` is its lawful bind: the first failure skips the remaining steps; `Env` is your injected environment. Handlers return `Result<Response, ResponseError>` (sync) or `Publisher<Response, ResponseError>` (async).
+One description of each request shape, used both to **match** requests and to **build** them, so a
+server's routes and the links pointing at them can't drift apart. A `Route<A>` is FP's `Codec` over a
+request's method, path segments and query items (Rendel and Ostermann's invertible syntax). An app
+describes its routes as one enum, and each case comes in through the prism `@Prisms` generates:
 
 ```swift
+import FPMacros
+import HTTPRouting
+
+@Prisms
+enum API: Equatable, Sendable {
+    case users
+    case user(id: Int)
+    case search(term: String, page: Int?)
+}
+
+let page = Route<Int>.query("page").optional()
+let api = Route<API>.oneOf(
+    Route.get.path("users").end.map(API.prism.users),
+    Route.get.path("users").capture(Route<Int>.segment).end.map(API.prism.user),
+    Route.get.path("search").capture(Route<String>.query("q")).and(page).end.map(API.prism.search)
+)
+
+api.match(RouteRequest(method: "GET", target: "/users/42?ref=mail"))  // .success(.user(id: 42))
+api.request(for: .search(term: "a b", page: 2)).map(\.target)        // .success("/search?q=a%20b&page=2")
+```
+
+- `Route.get` / `.post` / … and `.path("api/v1")` match the method and literal segments.
+- `Route<Int>.segment` reads the next segment, and `Route<Int>.query("page")` a query item wherever it is,
+  as any `LosslessStringConvertible`; `.optional()` makes either optional.
+- `capture(_:)` keeps the new value; `and(_:)` pairs it with the previous one (up to three, like a case's
+  associated values). `.end` ends the path; query items the route doesn't read are ignored.
+- `.map(prism)` makes a route one case of the enum. It backtracks on failure, so `oneOf` tries the next
+  case, and prints only its own case. Swift's exhaustive `switch` over the enum is the dispatch.
+
+## NetworkServer
+
+An embedded HTTP server built on swift-nio (`NIOPosix`). A `Router<Env>` is a value: `Router.route(_:handle:)`
+serves an `HTTPRouting` route, routers alternate with `<|>`, and `Env` is the environment injected when
+the server starts. Handlers get the matched value and the `Request`, and return
+`Reader<Env, Publisher<Response, ResponseError>>`, or `Result<Response, ResponseError>` with
+`route(_:respond:)` when they need neither the environment nor an effect.
+
+```swift
+import HTTPRouting
 import NetworkServer
 import ReactiveConcurrency
-import ReactiveConcurrencyOperators // >=> on the ReaderTPublisher stack
 
 struct Env: Sendable {
     let greeting: String
-    let decoder: JSONDecoder   // supplied to `decodeBody(using:)` via a key path
+    let decoder: JSONDecoder
 }
 
 struct NewUser: Decodable, Sendable { let name: String }
 
 let router =
-    when(get("/hello") >=> ignoreBody() >=> response { _, env in .html(env.greeting) },
-         injecting: Env.self)
-    <|> when(
-        post("/users")
-            >=> decodeBody(using: \.decoder)
-            >=> response { (req: TypedRequest<Empty, Empty, NewUser>) in
-                .json(["created": req.body.name], encoder: JSONEncoder(), status: .created)
-            },
-        injecting: Env.self
-    )
+    Router<Env>.route(Route.get.path("hello").end) { _, _ in
+        Reader { env in Publisher.future { .html(env.greeting) } }
+    }
+    <|> Router<Env>.route(Route.post.path("users").end) { _, request in
+        Reader { env in
+            Publisher.future {
+                request.decodeBody(as: NewUser.self).run(env.decoder)
+                    .mapError { ResponseError.badRequest($0.localizedDescription) }
+                    .flatMap { .json(["created": $0.name], encoder: JSONEncoder(), status: .created) }
+            }
+        }
+    }
 
 // `HTTPServer<Env>` is `Reader<Env, Result<Void, Error>>`; the boundary provides the environment.
 _ = HTTPServer.start(host: "127.0.0.1", port: 8080, router: router)
-    .provide(Env(greeting: "hi there", decoder: JSONDecoder()))
+    .run(Env(greeting: "hi there", decoder: JSONDecoder()))
 ```
 
-Routes also support **typed URL params** (`get("/users/:id", params: .decode(UserParams.self, using: \.dictionaryDecoderFactory))`) and **typed query params**, surfaced on the `TypedRequest`. Response builders on `Result<Response, ResponseError>`: `.html`, `.json(_, encoder:)`, `.raw`, `.image`. An unmatched request falls through `<|>`; a total miss is a `404`.
+With an enum of routes (see [HTTPRouting](#httprouting)), one `Router.route(api) { route, request in switch route { … } }`
+serves them all, and the compiler checks every case has a handler. Response builders on
+`Result<Response, ResponseError>`: `.html`, `.json(_, encoder:)`, `.raw`, `.image`. A request no route
+matches falls through `<|>`; a total miss is a `404`.
 
 ### Streamed responses and Server-Sent Events
 
@@ -548,7 +597,7 @@ it when the client goes away. `Response.eventStream` serves a `Publisher<SSEMess
 import SSE
 
 let updates: Publisher<SSEMessage, Never> = status.map { .event(ServerSentEvent(event: "status", data: $0.json)) }
-let route = when(get("/events") >=> ignoreBody() >=> response { _ in .success(.eventStream(updates)) }, injecting: Env.self)
+let route = Router<Env>.route(Route.get.path("events").end) { _, _ in .success(.eventStream(updates)) }
 
 // Clients read a stream chunk by chunk:
 let (messages, state) = SSECodec.feed(chunk).run(previous)
@@ -557,18 +606,19 @@ let (messages, state) = SSECodec.feed(chunk).run(previous)
 ### WebSocket routes
 
 A `WebSocketRoute` is a stream transducer: from the upgrade request and the client's messages to the
-messages sent back, waiting for the environment. `HTTPServer.start(…, webSockets:)` upgrades matching
-paths (SwiftNIO's upgrader, as `MQTTNIO` uses) and keeps plain HTTP on the router. The server closes
+messages sent back, waiting for the environment. Its route is an `HTTPRouting` route matched as a `GET`;
+when it captures a value, the session gets it. `HTTPServer.start(…, webSockets:)` upgrades matching
+requests (SwiftNIO's upgrader, as `MQTTNIO` uses) and keeps plain HTTP on the router. The server closes
 the connection when the session's publisher finishes; the client's messages finish when it closes.
 
 ```swift
 import WebSocketClient   // WebSocketMessage, shared with the client
 
-let control = WebSocketRoute<Env>("/control", protocols: ["control.v1"]) { request, messages in
-    Reader { env in messages.flatMap { env.handle($0) } }
+let room = WebSocketRoute<Env>(Route.get.path("rooms").capture(Route<String>.segment).end, protocols: ["chat.v1"]) {
+    name, _, messages in Reader { env in messages.flatMap { env.post($0, to: name) } }
 }
-_ = HTTPServer.start(port: 8080, router: router, webSockets: [control, .echo("/echo")])
-    .provide(env)
+_ = HTTPServer.start(port: 8080, router: router, webSockets: [room, .echo(Route.get.path("echo").end)])
+    .run(env)
 ```
 
 ---

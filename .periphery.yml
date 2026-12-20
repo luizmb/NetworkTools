@@ -7,6 +7,7 @@ targets:
   - Core
   - HTMLTemplating
   - NetworkClient
+  - HTTPRouting
   - NetworkServer
   - BonjourService
   - UDP
@@ -38,6 +39,7 @@ targets:
   - MQTTWebSocket
   - HTMLTemplatingTests
   - NetworkClientTests
+  - HTTPRoutingTests
   - NetworkServerTests
   - CoreTests
   - MQTTTests
