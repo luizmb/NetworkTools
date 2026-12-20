@@ -50,6 +50,7 @@ let package = Package(
         .library(name: "PTP", targets: ["PTP"]),
         .library(name: "PTPIP", targets: ["PTPIP"]),
         .library(name: "SonyCamera", targets: ["SonyCamera"]),
+        .library(name: "HTTPRouting", targets: ["HTTPRouting"]),
         .library(name: "MQTT", targets: ["MQTT"]),
         .library(name: "MQTTClient", targets: ["MQTTClient"]),
         .library(name: "MQTTBroker", targets: ["MQTTBroker"]),
@@ -106,6 +107,7 @@ let package = Package(
             name: "NetworkServer",
             dependencies: [
                 "Core",
+                "HTTPRouting",
                 "SSE",
                 "WebSocketClient",
                 .product(name: "FP", package: "FP"),
@@ -311,6 +313,20 @@ let package = Package(
                 .product(name: "Hourglass", package: "Hourglass"),
                 .product(name: "NIOCore", package: "swift-nio", condition: .when(platforms: [.linux, .android])),
             ] + rc
+        ),
+        .target(
+            name: "HTTPRouting",
+            dependencies: [
+                .product(name: "FP", package: "FP"),
+            ]
+        ),
+        .testTarget(
+            name: "HTTPRoutingTests",
+            dependencies: [
+                "HTTPRouting",
+                .product(name: "FP", package: "FP"),
+                .product(name: "FPMacros", package: "FP"),
+            ]
         ),
         .target(
             name: "MQTT",

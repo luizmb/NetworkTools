@@ -12,6 +12,7 @@ import WebSocketClientNIO
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+import HTTPRouting
 @testable import NetworkServer
 
 private struct Env: Sendable {
@@ -65,11 +66,16 @@ private func exchange(_ messages: [WebSocketMessage], port: Int, path: String, g
 struct WebSocketServerTests {
     @Test func runsTheSessionWithItsEnvironmentAndClosesWhenItFinishes() async throws {
         let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
-        let shout = WebSocketRoute<Env>("/shout/:room") { request, messages in
+        let shoutRoute = Route.get.path("shout").capture(Route<String>.segment).end
+        let shout = WebSocketRoute<Env>(shoutRoute) { room, request, messages in
             Reader { env in
                 messages
                     .compactMap { message in
-                        if case let .text(text) = message { .text(env.prefix + text.uppercased() + " @" + request.path) } else { nil }
+                        if case let .text(text) = message {
+                            .text(env.prefix + text.uppercased() + " @" + request.path + " #" + room)
+                        } else {
+                            nil
+                        }
                     }
                     .prefix(2)
             }
@@ -78,7 +84,7 @@ struct WebSocketServerTests {
         let port = try #require(server.localAddress?.port)
 
         let replies = await exchange([.text("hi"), .data(Data([1])), .text("bye")], port: port, path: "/shout/kitchen", group: group)
-        #expect(replies == .success([.text("> HI @/shout/kitchen"), .text("> BYE @/shout/kitchen")]))
+        #expect(replies == .success([.text("> HI @/shout/kitchen #kitchen"), .text("> BYE @/shout/kitchen #kitchen")]))
 
         try await server.close().get()
         try await group.shutdownGracefully()
@@ -86,7 +92,10 @@ struct WebSocketServerTests {
 
     @Test func refusesUnknownPathsAndUnacceptedProtocols() async throws {
         let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
-        let server = try await startServer(group, [WebSocketRoute("/mcp", protocols: ["mcp"]) { _, messages in Reader { _ in messages } }])
+        let server = try await startServer(
+            group,
+            [WebSocketRoute(Route.get.path("mcp").end, protocols: ["mcp"]) { _, messages in Reader { _ in messages } }]
+        )
         let port = try #require(server.localAddress?.port)
 
         // Without an upgrade the request goes to the router, whose plain answer the client refuses.
@@ -103,7 +112,7 @@ struct WebSocketServerTests {
 
     @Test func plainHTTPStillReachesTheRouter() async throws {
         let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
-        let server = try await startServer(group, [.echo("/echo")])
+        let server = try await startServer(group, [.echo(Route.get.path("echo").end)])
         let port = try #require(server.localAddress?.port)
 
         let url = try #require(URL(string: "http://127.0.0.1:\(port)/echo"))
@@ -115,11 +124,11 @@ struct WebSocketServerTests {
     }
 
     @Test func negotiatesTheFirstAcceptedProtocol() {
-        let route = WebSocketRoute<Env>("/x", protocols: ["b", "a"]) { _, messages in Reader { _ in messages } }
+        let route = WebSocketRoute<Env>(Route.get.path("x").end, protocols: ["b", "a"]) { _, messages in Reader { _ in messages } }
         #expect(route.negotiate(["a", "b"]) == .some("b"))
         #expect(route.negotiate(["c"]) == nil)
-        #expect(WebSocketRoute<Env>.echo("/x").negotiate([]) == .some(nil))
-        #expect(WebSocketRoute<Env>.echo("/x").negotiate(["a"]) == nil)
+        #expect(WebSocketRoute<Env>.echo(Route.get.path("x").end).negotiate([]) == .some(nil))
+        #expect(WebSocketRoute<Env>.echo(Route.get.path("x").end).negotiate(["a"]) == nil)
     }
 }
 #endif

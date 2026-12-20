@@ -14,6 +14,7 @@ import Testing
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+import HTTPRouting
 @testable import NetworkServer
 
 private typealias Empty = NetworkServer.Empty
@@ -207,93 +208,10 @@ struct ResultResponseTests {
     }
 }
 
-// MARK: - matchPath
-
-@Suite("matchPath")
-struct MatchPathTests {
-    @Test func exactMatch() {
-        #expect(matchPath("/a/b", against: "/a/b")?.isEmpty == true)
-    }
-
-    @Test func capturesSingleParam() {
-        #expect(matchPath("/users/42", against: "/users/:id") == ["id": "42"])
-    }
-
-    @Test func capturesMultipleParams() {
-        #expect(matchPath("/albums/5/photos/99", against: "/albums/:albumId/photos/:photoId")
-            == ["albumId": "5", "photoId": "99"])
-    }
-
-    @Test func noMatchSegmentCountMismatch() {
-        #expect(matchPath("/a", against: "/a/b") == nil)
-    }
-
-    @Test func noMatchDifferentLiteral() {
-        #expect(matchPath("/a", against: "/b") == nil)
-    }
-}
-
-// MARK: - Route
-
-@Suite("Route")
-struct RouteTests {
-    private func req(_ method: HTTPMethod, _ uri: String) -> Request {
-        Request(method: method, uri: uri, body: Data())
-    }
-
-    private let factory: DictionaryDecoderFactory = StringKeyValueDecoder(params: [:])
-
-    private func match<U: Decodable, Q: Decodable>(_ route: Route<U, Q>, _ request: Request) -> Result<MatchedRoute<U, Q>, ResponseError> {
-        route.match(request).run(factory)
-    }
-
-    @Test func matchesMethodAndPath() {
-        #expect(match(Route<Empty, Empty>(.GET, "/ping"), req(.GET, "/ping")).isSuccess)
-    }
-
-    @Test func rejectsWrongMethod() {
-        let result = match(Route<Empty, Empty>(.GET, "/ping"), req(.POST, "/ping"))
-        guard case let .failure(e) = result else { Issue.record("Expected .failure"); return }
-        #expect(e.status == .notFound)
-    }
-
-    @Test func rejectsWrongPath() {
-        let result = match(Route<Empty, Empty>(.GET, "/ping"), req(.GET, "/pong"))
-        guard case let .failure(e) = result else { Issue.record("Expected .failure"); return }
-        #expect(e.status == .notFound)
-    }
-
-    @Test func decodesURLParams() {
-        struct UserParams: Decodable { let id: String }
-        let route = Route<UserParams, Empty>(.GET, "/users/:id")
-        guard case let .success(mr) = match(route, req(.GET, "/users/42")) else {
-            Issue.record("Expected .success"); return
-        }
-        #expect(mr.urlParams.id == "42")
-    }
-
-    @Test func returnsNotFoundOnURLParamTypeMismatch() {
-        struct UserParams: Decodable { let id: Int }
-        let result = match(Route<UserParams, Empty>(.GET, "/users/:id"), req(.GET, "/users/abc"))
-        guard case let .failure(e) = result else { Issue.record("Expected .failure"); return }
-        #expect(e.status == .notFound)
-    }
-
-    @Test func returnsErrorOnMissingRequiredQueryParam() {
-        struct Q: Decodable { let page: Int }
-        guard case let .failure(e) = match(Route<Empty, Q>(.GET, "/items"), req(.GET, "/items")) else {
-            Issue.record("Expected .failure"); return
-        }
-        #expect(e.status == .badRequest)
-    }
-
-    @Test func decodesOptionalQueryParam() {
-        struct Q: Decodable { let page: Int? }
-        #expect(match(Route<Empty, Q>(.GET, "/items"), req(.GET, "/items")).isSuccess)
-    }
-}
-
 // MARK: - Router
+
+private let ping = Route.get.path("ping").end
+private func page(_ name: String) -> Route<Void> { Route.get.path(name).end }
 
 @Suite("Router")
 struct RouterTests {
@@ -301,40 +219,40 @@ struct RouterTests {
         Request(method: method, uri: uri, body: body)
     }
 
+    private func body(_ router: Router<Void>, _ uri: String) async -> String? {
+        String(data: (await router.handle(req(.GET, uri)).provide(()).run()).response.body, encoding: .utf8)
+    }
+
     @Test func notFoundForEmptyRouter() async {
         #expect(await Router<Void>.empty.handle(req(.GET, "/anything")).provide(()).run().response.status == .notFound)
     }
 
     @Test func matchesRegisteredRoute() async {
-        let router = when(get("/ping") >=> ignoreBody() >=> response { _ in .html("pong") }, injecting: Void.self)
+        let router = Router<Void>.route(ping) { _, _ in .html("pong") }
         #expect(await router.handle(req(.GET, "/ping")).provide(()).run().response.status == .ok)
     }
 
-    @Test func returnsNotFoundForUnregisteredPath() async {
-        let router = when(get("/ping") >=> ignoreBody() >=> response { _ in .html("pong") }, injecting: Void.self)
+    @Test func returnsNotFoundForUnregisteredPathOrMethod() async {
+        let router = Router<Void>.route(ping) { _, _ in .html("pong") }
         #expect(await router.handle(req(.GET, "/other")).provide(()).run().response.status == .notFound)
+        #expect(await router.handle(req(.POST, "/ping")).provide(()).run().response.status == .notFound)
     }
 
     @Test func matchesFirstMatchingRoute() async {
-        let routerA = when(get("/a") >=> ignoreBody() >=> response { _ in .html("A") }, injecting: Void.self)
-        let routerB = when(get("/b") >=> ignoreBody() >=> response { _ in .html("B") }, injecting: Void.self)
-        let h = (routerA <|> routerB).handle
-        #expect(String(data: (await h(req(.GET, "/a")).provide(()).run()).response.body, encoding: .utf8) == "A")
-        #expect(String(data: (await h(req(.GET, "/b")).provide(()).run()).response.body, encoding: .utf8) == "B")
+        let router = Router<Void>.route(page("a")) { _, _ in .html("A") } <|> Router<Void>.route(page("b")) { _, _ in .html("B") }
+        #expect(await body(router, "/a") == "A")
+        #expect(await body(router, "/b") == "B")
     }
 
     @Test func emptyIsIdentityForAlt() async {
-        let router = when(get("/a") >=> ignoreBody() >=> response { _ in .html("A") }, injecting: Void.self)
+        let router = Router<Void>.route(page("a")) { _, _ in .html("A") }
         for candidate in [Router<Void>.empty <|> router, router <|> Router<Void>.empty] {
-            let body = (await candidate.handle(req(.GET, "/a")).provide(()).run()).response.body
-            #expect(String(data: body, encoding: .utf8) == "A")
+            #expect(await body(candidate, "/a") == "A")
         }
     }
 
     @Test func altIsAssociative() async {
-        let routers = ["a", "b", "c"].map { name in
-            when(get("/\(name)") >=> ignoreBody() >=> response { _ in .html(name) }, injecting: Void.self)
-        }
+        let routers = ["a", "b", "c"].map { name in Router<Void>.route(page(name)) { _, _ in .html(name) } }
         let left = (routers[0] <|> routers[1]) <|> routers[2]
         let right = routers[0] <|> (routers[1] <|> routers[2])
         for path in ["/a", "/b", "/c", "/d"] {
@@ -346,85 +264,59 @@ struct RouterTests {
     }
 
     @Test func nonNotFoundFailureDoesNotFallThrough() async {
-        let failing = when(
-            get("/x") >=> ignoreBody() >=> response { (_: TypedRequest<Empty, Empty, Empty>) in .failure(.badRequest("no")) },
-            injecting: Void.self
-        )
-        let fallback = when(get("/x") >=> ignoreBody() >=> response { _ in .html("fallback") }, injecting: Void.self)
+        let failing = Router<Void>.route(page("x")) { _, _ in .failure(.badRequest("no")) }
+        let fallback = Router<Void>.route(page("x")) { _, _ in .html("fallback") }
         #expect(await (failing <|> fallback).handle(req(.GET, "/x")).provide(()).run().response.status == .badRequest)
     }
 
-    @Test func decodesURLParams() async {
-        struct UserParams: Decodable, Sendable { let id: String }
-        struct Env: HasDictionaryDecoderFactory, Sendable {
-            var dictionaryDecoderFactory: DictionaryDecoderFactory { StringKeyValueDecoder(params: [:]) }
-        }
-        final class Box: @unchecked Sendable { var value: String? }
-        let box = Box()
-        let router = when(
-            get("/users/:id", params: .decode(UserParams.self, using: \.dictionaryDecoderFactory))
-                >=> ignoreBody()
-                >=> response { (typedReq: TypedRequest<UserParams, Empty, Empty>) -> Result<Response, ResponseError> in
-                    box.value = typedReq.urlParams.id
-                    return .html("ok")
-                },
-            injecting: Env.self
-        )
-        _ = await router.handle(req(.GET, "/users/42")).provide(Env()).run()
-        #expect(box.value == "42")
+    @Test func handlerReceivesTheMatchedValue() async {
+        let user = Route.get.path("users").capture(Route<Int>.segment).end
+        let router = Router<Void>.route(user) { id, _ in .html("user \(id + 1)") }
+        #expect(await body(router, "/users/41") == "user 42")
+        #expect(await router.handle(req(.GET, "/users/abc")).provide(()).run().response.status == .notFound)
     }
 
     @Test func decodesBody() async {
-        struct Body: Decodable { let name: String }
+        struct Body: Decodable, Sendable { let name: String }
         struct Resp: Codable { let echo: String }
-        struct Env: Sendable { let decoder: JSONDecoder }
-        let router = when(
-            post("/echo")
-                >=> decodeBody(using: \.decoder)
-                >=> response { (typedReq: TypedRequest<Empty, Empty, Body>) in
-                    .json(Resp(echo: typedReq.body.name), encoder: JSONEncoder())
-                },
-            injecting: Env.self
-        )
-        let response = await router.handle(
-            req(.POST, "/echo", body: Data(#"{"name":"hello"}"#.utf8))
-        )
-        .provide(Env(decoder: JSONDecoder()))
-        .run()
-        .response
-        let decoded = try? JSONDecoder().decode(Resp.self, from: response.body)
-        #expect(decoded?.echo == "hello")
-    }
-
-    @Test func asyncHandlerViaPublisherFuture() async {
-        let router = when(get("/async") >=> ignoreBody() >=> response { _ in Publisher.future { .html("async") } }, injecting: Void.self)
-        #expect(
-            String(data: (await router.handle(req(.GET, "/async")).provide(()).run()).response.body, encoding: .utf8) == "async"
-        )
+        let echo = Route.post.path("echo").end
+        let router = Router<JSONDecoder>.route(echo) { _, request in
+            request.decodeBody(as: Body.self)
+                .contramap { $0 as DataDecoderFactory }
+                .map { decoded in
+                    Publisher.future {
+                        decoded.mapError { ResponseError.badRequest($0.localizedDescription) }
+                            .flatMap { Result<Response, ResponseError>.json(Resp(echo: $0.name), encoder: JSONEncoder()) }
+                    }
+                }
+        }
+        let response = await router.handle(req(.POST, "/echo", body: Data(#"{"name":"hello"}"#.utf8)))
+            .provide(JSONDecoder())
+            .run()
+            .response
+        #expect((try? JSONDecoder().decode(Resp.self, from: response.body))?.echo == "hello")
     }
 
     @Test func asyncHandlerViaPublisher() async {
-        let router = when(
-            get("/pub")
-                >=> ignoreBody()
-                >=> response { (_: TypedRequest<Empty, Empty, Empty>) in
-                    Publisher.pure(Result<Response, ResponseError>.html("pub").response)
-                },
-            injecting: Void.self
-        )
-        #expect(
-            String(data: (await router.handle(req(.GET, "/pub")).provide(()).run()).response.body, encoding: .utf8) == "pub"
-        )
+        let router = Router<Void>.route(page("pub")) { _, _ in
+            Reader { _ in Publisher.pure(Result<Response, ResponseError>.html("pub").response) }
+        }
+        #expect(await body(router, "/pub") == "pub")
     }
 
     @Test func handlerReceivesEnvironment() async {
         struct Env: Sendable { let greeting: String }
-        let router = when(
-            get("/hello") >=> ignoreBody() >=> response { _, env in .html(env.greeting) },
-            injecting: Env.self
-        )
+        let router = Router<Env>.route(page("hello")) { _, _ in Reader { env in Publisher.future { .html(env.greeting) } } }
         let response = await router.handle(req(.GET, "/hello")).provide(Env(greeting: "hi there")).run().response
         #expect(String(data: response.body, encoding: .utf8) == "hi there")
+    }
+
+    @Test func contramapReadsALargerEnvironment() async {
+        struct World: Sendable { let greeting: String }
+        let router = Router<String>.route(page("hello")) { _, _ in Reader { greeting in Publisher.future { .html(greeting) } } }
+            .contramap(\World.greeting)
+        let response = await router.handle(req(.GET, "/hello")).provide(World(greeting: "hey")).run().response
+        #expect(String(data: response.body, encoding: .utf8) == "hey")
     }
 }
 
@@ -449,10 +341,7 @@ struct NIOServerTests {
     @Test(.timeLimit(.minutes(1)))
     func httpServerStart_respondsToRequest() async throws {
         let port = 18_091
-        let frozenRouter = when(
-            get("/hello") >=> ignoreBody() >=> response { req in .html("OK:\(req.raw.path)") },
-            injecting: Void.self
-        )
+        let frozenRouter = Router<Void>.route(Route.get.path("hello").end) { _, req in .html("OK:\(req.path)") }
         Thread.detachNewThread {
             _ = HTTPServer.start(port: port, router: frozenRouter).run(())
         }
@@ -469,20 +358,22 @@ struct NIOServerTests {
     @Test(.timeLimit(.minutes(1)))
     func httpServerStart_routesRequests() async throws {
         let port = 18_092
-        struct EchoBody: Decodable { let message: String }
+        struct EchoBody: Decodable, Sendable { let message: String }
         struct EchoResp: Codable { let message: String }
         struct Env: Sendable { let decoder: JSONDecoder }
 
-        let frozenRouter: Router<Env> =
-            when(get("/ping") >=> ignoreBody() >=> response { _ in .html("pong") }, injecting: Env.self)
-            <|> when(
-                post("/echo")
-                    >=> decodeBody(using: \.decoder)
-                    >=> response { (req: TypedRequest<Empty, Empty, EchoBody>) in
-                        .json(EchoResp(message: req.body.message), encoder: JSONEncoder())
-                    },
-                injecting: Env.self
-            )
+        let frozenRouter =
+            Router<Env>.route(Route.get.path("ping").end) { _, _ in .html("pong") }
+                <|> Router<Env>.route(Route.post.path("echo").end) { _, req in
+                    Reader { env in
+                        Publisher.future {
+                            req.decodeBody(as: EchoBody.self)
+                                .run(env.decoder)
+                                .mapError { ResponseError.badRequest($0.localizedDescription) }
+                                .flatMap { .json(EchoResp(message: $0.message), encoder: JSONEncoder()) }
+                        }
+                    }
+                }
         Thread.detachNewThread {
             _ = HTTPServer.start(port: port, router: frozenRouter).run(Env(decoder: JSONDecoder()))
         }

@@ -114,14 +114,14 @@ func webSocketUpgrader<Env: Sendable>(
     env: Env,
     maximumMessageSize: Int
 ) -> NIOWebSocketServerUpgrader {
-    @Sendable func choose(_ head: HTTPRequestHead) -> (route: WebSocketRoute<Env>, protocol: String?)? {
-        let path = String(head.uri.prefix { $0 != "?" })
+    @Sendable func choose(_ head: HTTPRequestHead) -> (session: WebSocketRoute<Env>.Session, protocol: String?)? {
         let offered = head.headers["Sec-WebSocket-Protocol"]
             .flatMap { $0.split(separator: ",") }
             .map { $0.trimmingCharacters(in: .whitespaces) }
         return routes.lazy
-            .filter { $0.matches(path) }
-            .compactMap { route in route.negotiate(offered).map { (route: route, protocol: $0) } }
+            .compactMap { route in
+                route.accept(head.uri).flatMap { session in route.negotiate(offered).map { (session: session, protocol: $0) } }
+            }
             .first
     }
     return NIOWebSocketServerUpgrader(
@@ -141,7 +141,7 @@ func webSocketUpgrader<Env: Sendable>(
                         maxAccumulatedFrameCount: 1_024,
                         maxAccumulatedFrameSize: maximumMessageSize
                     ),
-                    WebSocketServerHandler(request: request) { request, messages in chosen.route.session(request, messages)(env) },
+                    WebSocketServerHandler(request: request) { request, messages in chosen.session(request, messages)(env) },
                 ])
             }
         }
