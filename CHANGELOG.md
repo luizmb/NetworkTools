@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **Breaking:** TLV8 is described once as a `BinaryCodec` (`TLV8Codec.codec`). `TLV8DecodingError` is now `TLV8Error`
+  (`.malformed(ParseError<Int>)`), and `TLV8Codec.encoder` fails with it instead of `Never`.
 - **Breaking:** NetworkServer's routing DSL is replaced by `HTTPRouting` routes. `get`, `post`, `put`, `patch`,
   `delete`, `head`, `options`, `receive`, `when`, `ignoreBody`, `decodeBody(using:)`, `response`, `RouteParam`,
   `Route<URLParams, QueryParams>`, `MatchedRoute`, `TypedRequest` and the `RouteMatcher` / `BodyDecoder` /
@@ -85,6 +87,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   running instead of on the calling thread's, which never ran.
 
 ### Added
+- Core: `BinaryCodec<A>` (FP's byte `Codec` with `ParseError<Int>`) with `byte`, `integer(_:)` in either byte order,
+  `bytes(count:)` and `remaining`; `TextCodec<A>` with `integer(radix:)` and finite `decimal` number syntax. One
+  description parses and prints.
 - `HTTPRouting`: routes that both match and build requests from one description, as FP `Codec`s over a request's
   method, path segments and query items. An enum of routes comes in through its `@Prisms`; `RouteRequest` converts
   to and from request targets with percent-encoding.

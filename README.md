@@ -1099,7 +1099,8 @@ BinaryPropertyListCodec.encoder.run(.dictionary(["qualifier": .array([.string("t
 ```
 
 **`TLV8`**: HomeKit's type-length-value format, as in `/pair-setup` and `/pair-verify`. Values over
-255 bytes are split into fragments on the wire and joined again when read.
+255 bytes are split into fragments on the wire and joined again when read. Described once as a
+`BinaryCodec` (`TLV8Codec.codec`), so parsing and printing come from the same description.
 
 ```swift
 import TLV8
