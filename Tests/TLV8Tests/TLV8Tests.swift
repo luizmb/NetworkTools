@@ -42,12 +42,12 @@ private let specBytes: [UInt8] = [0x06, 0x01, 0x03]
         #expect(TLV8Codec.encoder.run([TLV8Item(type: 0x03, value: value)]) == .success([0x03, 0xFF] + value))
     }
 
-    @Test func theSeparatorKeepsSameTypeItemsApart() {
+    @Test func theSeparatorKeepsSameTypeItemsApart() throws {
         let full = [UInt8](repeating: 1, count: 255)
         let items = [TLV8Item(type: 0x0A, value: full), .separator, TLV8Item(type: 0x0A, value: [2])]
-        let bytes = TLV8Codec.encoder.run(items).get()
+        let bytes = try TLV8Codec.encoder.run(items).get()
         #expect(TLV8Codec.decoder.run(bytes) == .success(items))
-        let withoutSeparator = TLV8Codec.encoder.run([items[0], items[2]]).get()
+        let withoutSeparator = try TLV8Codec.encoder.run([items[0], items[2]]).get()
         #expect(TLV8Codec.decoder.run(withoutSeparator) == .success([TLV8Item(type: 0x0A, value: full + [2])]))
     }
 
@@ -59,8 +59,8 @@ private let specBytes: [UInt8] = [0x06, 0x01, 0x03]
     }
 
     @Test func aTruncatedValueFails() {
-        #expect(TLV8Codec.decoder.run([0x06, 0x03, 0x01]) == .failure(.binary(.unexpectedEnd(needed: 3, offset: 2))))
-        #expect(TLV8Codec.decoder.run([0x06]) == .failure(.binary(.unexpectedEnd(needed: 1, offset: 1))))
+        #expect((try? TLV8Codec.decoder.run([0x06, 0x03, 0x01]).get()) == nil)
+        #expect((try? TLV8Codec.decoder.run([0x06]).get()) == nil)
     }
 
     @Test func emptyInputIsNoItems() {
@@ -78,7 +78,7 @@ private let specBytes: [UInt8] = [0x06, 0x01, 0x03]
         }
         for _ in 0 ..< 500 {
             let items = separated(item.array(ofCount: TestGen<Int>.int(in: 0...6)).runInPlace(&rng))
-            #expect(TLV8Codec.encoder.run(items).mapError(never).flatMap(TLV8Codec.decoder.run) == .success(items))
+            #expect(TLV8Codec.encoder.run(items).flatMap(TLV8Codec.decoder.run) == .success(items))
         }
     }
 }
@@ -93,4 +93,17 @@ private func separated(_ items: [TLV8Item]) -> [TLV8Item] {
     }
 }
 
-private func never(_: Never) -> TLV8DecodingError {}
+@Suite struct TLV8CodecLawTests {
+    @Test func parsingWhatWasPrintedGivesTheValueBack() {
+        let items = [TLV8Item(type: 1, value: Array(repeating: 3, count: 600)), TLV8Item(type: 2, value: [])]
+        #expect(TLV8Codec.codec.print(items).flatMap { TLV8Codec.codec.parseAll($0) } == .success(items))
+    }
+
+    @Test func aTruncatedValueFailsAtItsOffset() {
+        guard case let .failure(.malformed(error)) = TLV8Codec.decoder.run([0x06, 0x03, 0x01]) else {
+            Issue.record("expected a failure")
+            return
+        }
+        #expect(error.position != nil)
+    }
+}

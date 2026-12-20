@@ -63,7 +63,31 @@ let point: BinaryParser<Point3D> = BinaryParser.pure(curry(Point3D.init))
     <*> BinaryParser<UInt16>.integer(.big)
 ```
 
+### Parsing and printing from one description
+
+For formats that read and write the same shape, ``BinaryCodec`` describes it once: FP's `Codec`
+over bytes, with FP's structural combinators (`zip`, `many`, `isolate`, `lengthPrefixed(by:)`,
+`countPrefixed(by:)`) and Core's byte primitives. ``TextCodec`` does the same for text, with
+number syntax: integers in a radix and finite decimals.
+
+```swift
+let blob = BinaryCodec<[UInt8]>.remaining.lengthPrefixed(by: BinaryCodec<UInt8>.byte)
+blob.parseAll([0x02, 0xCA, 0xFE])   // .success([0xCA, 0xFE])
+blob.print([0xCA, 0xFE])            // .success([0x02, 0xCA, 0xFE])
+
+TextCodec<Int>.integer(radix: 16).print(255)    // .success("ff")
+TextCodec<Double>.decimal.parseAll("-12.5e3")   // .success(-12500)
+```
+
+Printing has a per-element overhead in FP 4.0 (FP#146), so hot encoders of many small fields
+are still written with ``ByteEncoders``.
+
 ## Topics
+
+### Codecs
+- ``BinaryCodec``
+- ``TextCodec``
+
 
 ### Parsing
 - ``BinaryParser``
