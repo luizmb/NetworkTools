@@ -31,7 +31,8 @@ public extension UDPTransport {
     ///
     /// Every subscription to `bind` opens a new datagram channel. Inbound datagrams are buffered
     /// from the moment the channel is active, so nothing is lost before `UDPSocket/receive` is
-    /// subscribed. Multicast groups are joined on the interface the system picks for the group.
+    /// subscribed. Multicast groups are joined, and multicast sent, on `UDPMulticast.interface`, or
+    /// on the interface the system picks when it is `nil`.
     ///
     /// ```swift
     /// let world = UDPNIOWorld(group: MultiThreadedEventLoopGroup(numberOfThreads: 1), clock: ContinuousClock().eraseToAnyClock())
@@ -83,13 +84,36 @@ private func configureMulticast(_ multicast: UDPMulticast?, on channel: any Chan
     do {
         try await channel.setOption(ChannelOptions.ipOption(.ip_multicast_ttl), value: SocketOptionValue(multicast.ttl)).get()
         try await channel.setOption(ChannelOptions.ipOption(.ip_multicast_loop), value: multicast.loopback ? 1 : 0).get()
+        let device = try multicast.interface.map(networkDevice)
+        if let interface = multicast.interface, let options = channel as? any SocketOptionProvider {
+            try await options.setIPMulticastIF(ipv4(interface)).get()
+        }
         for group in multicast.groups {
-            try await multicastChannel.joinGroup(SocketAddress(ipAddress: group, port: 0)).get()
+            let address = try SocketAddress(ipAddress: group, port: 0)
+            try await multicastChannel.joinGroup(address, device: address.protocol == .inet ? device : nil).get()
         }
         return .success(())
     } catch {
         return .failure(.joinFailed(String(describing: error)))
     }
+}
+
+/// The network device that has this IPv4 address.
+private func networkDevice(_ interface: String) throws -> NIONetworkDevice {
+    guard let device = try System.enumerateDevices().first(where: { $0.address?.ipAddress == interface }) else {
+        throw UnknownInterface(address: interface)
+    }
+    return device
+}
+
+private func ipv4(_ interface: String) throws -> in_addr {
+    guard case let .v4(address) = try SocketAddress(ipAddress: interface, port: 0) else { throw UnknownInterface(address: interface) }
+    return address.address.sin_addr
+}
+
+private struct UnknownInterface: Error, CustomStringConvertible {
+    let address: String
+    var description: String { "no IPv4 interface has the address \(address)" }
 }
 
 private func udpSocket(_ channel: any Channel, inbound: AsyncStream<Result<Datagram, UDPError>>) -> UDPSocket {

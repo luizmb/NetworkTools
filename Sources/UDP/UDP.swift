@@ -62,16 +62,22 @@ public struct UDPMulticast: Sendable, Hashable {
     public let ttl: UInt8
     /// Whether this host's own multicast datagrams are looped back to local sockets.
     public let loopback: Bool
+    /// The numeric IPv4 address of the local interface to join IPv4 groups on and send multicast
+    /// from (e.g. a Raspberry Pi's Ethernet address when Wi-Fi is also up), or `nil` for the
+    /// interface the system picks. IPv6 groups always use the system's choice.
+    public let interface: String?
 
     /// Creates multicast settings.
     /// - Parameters:
     ///   - groups: The groups to join.
     ///   - ttl: The outgoing multicast TTL.
     ///   - loopback: Whether to receive this host's own multicast datagrams.
-    public init(groups: [String], ttl: UInt8, loopback: Bool) {
+    ///   - interface: The local interface's IPv4 address, or `nil` for the system's choice.
+    public init(groups: [String], ttl: UInt8, loopback: Bool, interface: String? = nil) {
         self.groups = groups
         self.ttl = ttl
         self.loopback = loopback
+        self.interface = interface
     }
 }
 

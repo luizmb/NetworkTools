@@ -89,6 +89,64 @@ func response(_ records: [DNSResourceRecord]) -> DNSMessage {
         #expect(expired.state.cache.isEmpty)
     }
 
+    // MARK: Cache maintenance (RFC 6762 §5.2)
+
+    /// The HomePod's SRV record with a 100 s TTL, so refresh points fall on whole seconds.
+    private var shortLivedSRV: DNSMessage {
+        response(
+            homePod.additionals
+                .filter { $0.type == .srv }
+                .map { DNSResourceRecord(name: $0.name, type: .srv, ttl: 100, data: $0.data) }
+        )
+    }
+
+    private func srvRefreshTimes(_ inputs: [MDNSQuerierInput]) -> [Duration] {
+        let result = run(.browse(serviceType: airplay), inputs)
+        return zip(inputs, result.sent)
+            .filter { $0.1.contains { $0.questions.contains(DNSQuestion(name: speaker, type: .srv)) } }
+            .compactMap { input, _ in
+                switch input {
+                case let .tick(at): at
+                case let .received(_, at): at
+                }
+            }
+    }
+
+    @Test func recordsAreAskedForAgainAt80To95PercentOfTheirTTL() {
+        let ticks = [79, 80, 81, 84, 85, 90, 95, 99].map { MDNSQuerierInput.tick(at: .seconds($0)) }
+        #expect(srvRefreshTimes([.received(shortLivedSRV, at: .zero)] + ticks) == [80, 85, 90, 95].map(Duration.seconds))
+    }
+
+    @Test func aFreshCopyRestartsTheRefreshPoints() {
+        let inputs: [MDNSQuerierInput] = [
+            .received(shortLivedSRV, at: .zero),
+            .tick(at: .seconds(80)),
+            .received(shortLivedSRV, at: .seconds(82)),
+            .tick(at: .seconds(85)),
+            .tick(at: .seconds(161)),
+            .tick(at: .seconds(162))
+        ]
+        #expect(srvRefreshTimes(inputs) == [.seconds(80), .seconds(162)])
+    }
+
+    @Test func aLateTickPassingSeveralPointsSendsOneQuery() {
+        let inputs: [MDNSQuerierInput] = [.received(shortLivedSRV, at: .zero), .tick(at: .seconds(91)), .tick(at: .seconds(94))]
+        #expect(srvRefreshTimes(inputs) == [.seconds(91)])
+    }
+
+    @Test func aRefreshIsNotRepeatedWhenThePeriodicQueryAsksTheSame() {
+        let ptr = response([DNSResourceRecord(name: airplay, type: .ptr, ttl: 100, data: .ptr(speaker))])
+        let result = run(.browse(serviceType: airplay), [.tick(at: .zero), .received(ptr, at: .zero), .tick(at: .seconds(80))])
+        let ptrQuestions = result.sent.last?.flatMap(\.questions).filter { $0 == DNSQuestion(name: airplay, type: .ptr) }
+        #expect(ptrQuestions?.count == 1)
+    }
+
+    @Test func refreshQueriesCarryNoKnownAnswers() {
+        let result = run(.browse(serviceType: airplay), [.received(shortLivedSRV, at: .zero), .tick(at: .seconds(80))])
+        let refresh = result.sent.last?.first { $0.questions.contains(DNSQuestion(name: speaker, type: .srv)) }
+        #expect(refresh?.answers.isEmpty == true)
+    }
+
     @Test func queriesFromOthersAreIgnored() {
         let foreignQuery = DNSMessage.query([DNSQuestion(name: airplay, type: .ptr)], knownAnswers: homePod.answers)
         let result = run(.browse(serviceType: airplay), [.received(foreignQuery, at: .zero)])

@@ -24,8 +24,9 @@ let transport = UDPTransport.posix.run(world)
   supported systems don't do in practice.
 
 Binding sets `SO_REUSEADDR` (and `SO_REUSEPORT`) when asked, and `SO_BROADCAST`. For multicast it
-sets the TTL (hop limit) and loopback for the socket's address family and joins each group on the
-default interface. Received datagrams are buffered from the moment the socket is bound, keeping the
+sets the TTL (hop limit) and loopback for the socket's address family and joins each group on
+`UDPMulticast.interface` (IPv4 groups; it is also where IPv4 multicast is sent from), or on the
+default interface when that is `nil`. Received datagrams are buffered from the moment the socket is bound, keeping the
 newest `UDPSocket.bufferLimit`. Cancelling `receive`, or calling `close`, closes the socket.
 
 Binding ports below 1024, such as PTP's 319 and 320, needs root or, on Linux, the

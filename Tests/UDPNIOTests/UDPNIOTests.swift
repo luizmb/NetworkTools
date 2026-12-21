@@ -54,6 +54,15 @@ private let loopback = UDPBinding(host: "127.0.0.1", port: 0, reuseAddress: fals
         #expect((try? result?.get())?.receivedAt == .clock(.seconds(7)))
     }
 
+    @Test func multicastOnAnAddressNoInterfaceHasFails() async {
+        // 192.0.2.1 is TEST-NET-1 (RFC 5737): no machine's interface has it.
+        let multicast = UDPMulticast(groups: ["224.0.0.251"], ttl: 255, loopback: true, interface: "192.0.2.1")
+        let result = await udp.bind(UDPBinding(host: "0.0.0.0", port: 0, reuseAddress: true, broadcast: false, multicast: multicast))
+            .firstResultTask()
+            .run()
+        #expect(result.map { if case .failure(.joinFailed) = $0 { true } else { false } } == true)
+    }
+
     @Test func bindingAnInvalidAddressFails() async {
         let result = await udp.bind(UDPBinding(host: "not-an-ip", port: 0, reuseAddress: false, broadcast: false, multicast: nil))
             .firstResultTask()

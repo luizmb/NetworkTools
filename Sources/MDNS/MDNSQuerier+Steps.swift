@@ -58,6 +58,26 @@ extension MDNSQuerier {
         return DNSMessage.query(asked, knownAnswers: knownAnswers(state))
     }
 
+    /// Asks again for the cached records that passed a refresh point since they were last asked
+    /// for, in one query, leaving out what the periodic query just asked. Known answers are left
+    /// out: past 80% of its TTL a record no longer qualifies as one (RFC 6762 §7.1).
+    static func refreshDueRecords(alreadyAsked: [DNSQuestion]) -> Step<[DNSMessage]> {
+        Step<MDNSQuerierState>.get >>- { state in
+            let due = state.cache.filter { passedRefreshPoints($0, at: state.now) > $0.refreshes }
+            let asked = unique(due.map { DNSQuestion(name: $0.record.name, type: $0.record.type) }).filter { !alreadyAsked.contains($0) }
+            return MDNSQuerierState.lens.cache.zoom(.modify { cache in
+                cache.map { MDNSCacheEntry.lens.refreshes.set($0, max($0.refreshes, passedRefreshPoints($0, at: state.now))) }
+            }) £> (asked.isEmpty ? [] : [DNSMessage.query(asked)])
+        }
+    }
+
+    /// How many refresh points the entry has reached: a tick that comes late passes several at
+    /// once, and they count as one query.
+    static func passedRefreshPoints(_ entry: MDNSCacheEntry, at now: Duration) -> Int {
+        let ttl = Duration.seconds(Int64(entry.record.ttl))
+        return refreshPoints.count { (now - entry.receivedAt) * 100 >= ttl * $0 }
+    }
+
     /// Schedules the next query one interval away, and doubles the interval up to the maximum.
     static func backOff(_ configuration: MDNSQuerierConfiguration) -> Step<Void> {
         Step<MDNSQuerierState>.get >>- { state in

@@ -87,6 +87,21 @@ private func world(_ responder: FakeResponder, clock: AnyClock<Duration> = TestC
         #expect(diagnostics.first.map { if case .undecodable(junk, _) = $0 { true } else { false } } == true)
     }
 
+    @Test func theSocketIsBoundOnTheWorldsInterface() async {
+        // The transport refuses every binding, naming the interface it was asked for.
+        let transport = UDPTransport { binding in .fail(.bindFailed(binding.multicast?.interface ?? "system's choice")) }
+        let bound = { (interface: String?) in
+            await MDNS.session(.browse(serviceType: airplay), configuration: configuration)
+                .run(MDNSWorld(transport: transport, clock: TestClock().eraseToAnyClock(), interface: interface))
+                .firstResultTask()
+                .run()
+                .map { $0.map { _ in "bound" } }
+        }
+        #expect(await bound("192.168.1.30") == .failure(.transport(.bindFailed("192.168.1.30"))))
+        #expect(await bound(nil) == .failure(.transport(.bindFailed("system's choice"))))
+        #expect(MDNS.binding == MDNS.binding(interface: nil))
+    }
+
     @Test func failedSendIsADiagnosticAndTheSessionGoesOn() async {
         let responder = FakeResponder(reply: nil, sendsFail: true)
         let result = await MDNS.session(.browse(serviceType: airplay), configuration: configuration)
