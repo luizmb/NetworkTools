@@ -8,7 +8,9 @@ Every platform; connections need a backend such as `TCPNIO`.
 Messages are plain data (``RTSPRequest``, ``RTSPResponse``), and ``RTSPCodec`` holds the
 `Convert` values that read and write them. Methods and URIs are open, so AirPlay's own requests
 (`POST /pair-setup`, `GET /info`, `FLUSH`…) are ordinary requests. `Content-Length` is never
-among a message's headers: the encoder writes it from the body, and the decoder drops it.
+among a message's headers: the encoder writes it from the body, and the decoder drops it. The
+start line (``RTSPStartLine``, also HTTP's request and status lines) is described once, for both
+directions, by ``RTSPCodec/startLine``.
 
 A session is a stream transducer, like `MQTTClient`: requests go in as a publisher, events come
 out.
@@ -69,5 +71,6 @@ to the request before it has arrived.
 ### Codec
 
 - ``RTSPCodec``
+- ``RTSPStartLine``
 - ``RTSPDecodingError``
 - ``RTSPEncodingError``

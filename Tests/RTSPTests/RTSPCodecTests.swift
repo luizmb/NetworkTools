@@ -76,6 +76,26 @@ private func bytes(_ text: String) -> [UInt8] { Array(text.utf8) }
         #expect(RTSPCodec.responseEncoder.run(badCode) == .failure(.invalidStartLine("RTSP/1.0 42 Nope")))
     }
 
+    @Test func startLinesParseAndPrintFromOneDescription() {
+        let options = RTSPStartLine.request(method: "OPTIONS", uri: "*", version: "RTSP/1.0")
+        let ok = RTSPStartLine.status(version: "RTSP/1.0", code: 200, reason: "OK")
+        #expect(RTSPCodec.startLine.parseAll("OPTIONS * RTSP/1.0") == .success(options))
+        #expect(RTSPCodec.startLine.print(options).map(String.init) == .success("OPTIONS * RTSP/1.0"))
+        #expect(RTSPCodec.startLine.parseAll("RTSP/1.0 200 OK") == .success(ok))
+        #expect(RTSPCodec.startLine.print(ok).map(String.init) == .success("RTSP/1.0 200 OK"))
+        let spacedReason = RTSPStartLine.status(version: "HTTP/1.1", code: 404, reason: "Not Found")
+        #expect(RTSPCodec.startLine.parseAll("HTTP/1.1 404 Not Found") == .success(spacedReason))
+    }
+
+    @Test func startLinesRefuseWhatTheFormatCantHold() {
+        #expect((try? RTSPCodec.startLine.parseAll("RTSP/1.0 abc OK").get()) == nil)
+        #expect((try? RTSPCodec.startLine.parseAll("OPTIONS  RTSP/1.0").get()) == nil)
+        #expect((try? RTSPCodec.startLine.parseAll("OPTIONS * RTSP/1.0 extra").get()) == nil)
+        #expect((try? RTSPCodec.startLine.print(.request(method: "", uri: "*", version: "RTSP/1.0")).get()) == nil)
+        #expect((try? RTSPCodec.startLine.print(.status(version: "SIP/2.0", code: 200, reason: "OK")).get()) == nil)
+        #expect((try? RTSPCodec.startLine.print(.status(version: "RTSP/1.0", code: 200, reason: "O\r\nK")).get()) == nil)
+    }
+
     @Test func framingSplitsAStreamIntoMessages() throws {
         let first = bytes("RTSP/1.0 200 OK\r\nCSeq: 1\r\nContent-Length: 3\r\n\r\nabc")
         let second = bytes("RTSP/1.0 200 OK\r\nCSeq: 2\r\n\r\n")

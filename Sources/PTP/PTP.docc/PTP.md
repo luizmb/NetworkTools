@@ -9,8 +9,9 @@ sockets need a backend such as `UDPNIO` or `UDPPosix`.
 AirPlay 2 keeps its speakers in step with PTP: the sender is the time transmitter, and each
 speaker follows it.
 
-- **Messages** are plain data (``PTPMessage``), and ``PTPCodec`` holds the `Convert` values that
-  read and write them: Sync, Delay_Req, the peer-delay messages, Follow_Up, Delay_Resp, Announce
+- **Messages** are plain data (``PTPMessage``). ``PTPCodec/codec`` describes their wire format
+  once, for reading and writing (a `BinaryCodec`, where the message type chooses the body), and
+  ``PTPCodec`` holds the `Convert` values built from it: Sync, Delay_Req, the peer-delay messages, Follow_Up, Delay_Resp, Announce
   and Signaling. TLVs after a body (Apple's Follow_Up carries one) are kept as they are and can
   be read with ``PTPCodec/tlvs``.
 - **The protocol** is two pure `Stateful` steps. ``PTPTimeTransmitter`` sends two-step Syncs and
@@ -108,11 +109,4 @@ shairport-sync uses, is the reference for AirPlay's behaviour.
 ### Codec
 
 - ``PTPCodec``
-- ``PTPWire``
-- ``PTPWriter``
-- ``PTPParser``
-- ``PTPEncoder``
-- ``PTPDecodingError``
-- ``PTPEncodingError``
-- ``Nibbles``
-- ``TimestampFields``
+- ``PTPCodecError``

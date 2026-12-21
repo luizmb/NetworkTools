@@ -110,34 +110,40 @@ enum RTSPReader {
     }
 
     static func startLine(_ line: String, headers: RTSPHeaders, body: [UInt8]) -> Result<RTSPMessage, RTSPDecodingError> {
-        let parts = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
-        guard parts.count == 3, parts.allSatisfy({ !$0.isEmpty || $0 == parts[2] }) else { return .failure(.malformedStartLine(line)) }
-        if parts[0].hasPrefix("RTSP/") || parts[0].hasPrefix("HTTP/") {
-            return Int(parts[1]).filter { (100...999).contains($0) }
-                .map { code in
-                    .success(.response(RTSPResponse(version: parts[0], statusCode: code, reason: parts[2], headers: headers, body: body)))
+        RTSPCodec.startLine.parseAll(Substring(line))
+            .map { start in
+                switch start {
+                case let .request(method, uri, version):
+                    .request(RTSPRequest(method: RTSPMethod(rawValue: method), uri: uri, version: version, headers: headers, body: body))
+                case let .status(version, code, reason):
+                    .response(RTSPResponse(version: version, statusCode: code, reason: reason, headers: headers, body: body))
                 }
-                ?? .failure(.malformedStartLine(line))
-        }
-        guard !parts[0].isEmpty, !parts[1].isEmpty, !parts[2].contains(" ") else { return .failure(.malformedStartLine(line)) }
-        let method = RTSPMethod(rawValue: parts[0])
-        return .success(.request(RTSPRequest(method: method, uri: parts[1], version: parts[2], headers: headers, body: body)))
+            }
+            .mapError { _ in .malformedStartLine(line) }
     }
 }
 
 enum RTSPWriter {
     static func request(_ request: RTSPRequest) -> Result<[UInt8], RTSPEncodingError> {
-        let tokens = [request.method.rawValue, request.uri, request.version]
-        guard tokens.allSatisfy(isToken) else { return .failure(.invalidStartLine(tokens.joined(separator: " "))) }
-        return message(start: tokens.joined(separator: " "), headers: request.headers, body: request.body)
+        start(.request(method: request.method.rawValue, uri: request.uri, version: request.version))
+            .flatMap { message(start: $0, headers: request.headers, body: request.body) }
     }
 
     static func response(_ response: RTSPResponse) -> Result<[UInt8], RTSPEncodingError> {
-        let start = "\(response.version) \(response.statusCode) \(response.reason)"
-        guard isToken(response.version), (100...999).contains(response.statusCode), !response.reason.contains(where: \.isNewline) else {
-            return .failure(.invalidStartLine(start))
+        start(.status(version: response.version, code: response.statusCode, reason: response.reason))
+            .flatMap { message(start: $0, headers: response.headers, body: response.body) }
+    }
+
+    /// The start line's text, or the line as it would read when it can't be written.
+    static func start(_ line: RTSPStartLine) -> Result<String, RTSPEncodingError> {
+        RTSPCodec.startLine.print(line).map(String.init).mapError { _ in .invalidStartLine(text(line)) }
+    }
+
+    static func text(_ line: RTSPStartLine) -> String {
+        switch line {
+        case let .request(method, uri, version): "\(method) \(uri) \(version)"
+        case let .status(version, code, reason): "\(version) \(code) \(reason)"
         }
-        return message(start: start, headers: response.headers, body: response.body)
     }
 
     static func message(start: String, headers: RTSPHeaders, body: [UInt8]) -> Result<[UInt8], RTSPEncodingError> {
@@ -145,10 +151,6 @@ enum RTSPWriter {
         let fields = headers.removing("Content-Length").fields + length
         return fields.first { !valid($0) }.map { .failure(.invalidHeader($0)) }
             ?? .success(Array(([start] + fields.map { "\($0.name): \($0.value)" }).map { $0 + "\r\n" }.joined().utf8) + [13, 10] + body)
-    }
-
-    static func isToken(_ text: String) -> Bool {
-        !text.isEmpty && !text.contains { $0 == " " || $0.isNewline }
     }
 
     static func valid(_ header: RTSPHeader) -> Bool {

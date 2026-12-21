@@ -13,6 +13,25 @@ import Testing
         #expect(BinaryCodec<Int16>.integer(.little).print(-2) == .success([0xFE, 0xFF]))
     }
 
+    @Test func reservedBytesAreSkippedAndPrintedAsZeros() {
+        let codec = BinaryCodec<UInt8>.byte.seqLeft(.reserved(2))
+        #expect(codec.parseAll([7, 0xAA, 0xBB]) == .success(7))
+        #expect(codec.print(7) == .success([7, 0, 0]))
+        #expect((try? codec.parseAll([7, 0xAA]).get()) == nil)
+    }
+
+    @Test func fieldsBuildARecordInBothDirections() {
+        struct Pair: Sendable, Equatable {
+            let tag: UInt8
+            let value: UInt16
+        }
+        let pair: BinaryCodec<Pair> = Biparser.pure(curry(Pair.init))
+            .apply(BinaryCodec<UInt8>.byte.at(\Pair.tag))
+            .apply(BinaryCodec<UInt16>.integer(.big).at(\Pair.value))
+        #expect(pair.parseAll([0x01, 0x02, 0x03]) == .success(Pair(tag: 1, value: 0x0203)))
+        #expect(pair.print(Pair(tag: 1, value: 0x0203)) == .success([0x01, 0x02, 0x03]))
+    }
+
     @Test func aShortIntegerFails() {
         #expect((try? BinaryCodec<UInt32>.integer(.big).parseAll([1, 2]).get()) == nil)
     }

@@ -79,8 +79,24 @@ TextCodec<Int>.integer(radix: 16).print(255)    // .success("ff")
 TextCodec<Double>.decimal.parseAll("-12.5e3")   // .success(-12500)
 ```
 
-Printing has a per-element overhead in FP 4.0 (FP#146), so hot encoders of many small fields
-are still written with ``ByteEncoders``.
+A record is built field by field, the way a parser builds a struct: each field codec prints
+its part of the whole (`at`), and `apply` combines them (Xia, Orchard and Wang's monadic
+biparsers). `flatMap` covers fields whose value decides what follows, such as a message type that
+chooses the body (see PTP's `PTPCodec.codec`). Reserved bytes are skipped when parsing and printed
+as zeros:
+
+```swift
+struct Pair: Sendable { let tag: UInt8; let value: UInt16 }
+let pair: BinaryCodec<Pair> = Biparser.pure(curry(Pair.init))
+    .apply(BinaryCodec<UInt8>.byte.seqLeft(.reserved(1)).at(\Pair.tag))
+    .apply(BinaryCodec<UInt16>.integer(.big).at(\Pair.value))
+pair.print(Pair(tag: 1, value: 0x0203))   // .success([0x01, 0x00, 0x02, 0x03])
+```
+
+Printing has a per-element overhead in FP 4.0 (FP#146): a PTP message encodes in about 3.7 times
+the time of the hand-written encoder it replaced, and decodes in about 1.25 times. That's
+irrelevant at a protocol's control rate; a hot path encoding many small fields can still use
+``ByteEncoders``.
 
 ## Topics
 

@@ -75,9 +75,9 @@ public enum PTPSessionError: Error, Sendable, Hashable {
 /// Something that went wrong without stopping the session.
 public enum PTPDiagnostic: Sendable, Hashable {
     /// A datagram that isn't a PTP message.
-    case undecodable(Datagram, PTPDecodingError)
+    case undecodable(Datagram, PTPCodecError)
     /// A message the codec couldn't write.
-    case unencodable(PTPMessage, PTPEncodingError)
+    case unencodable(PTPMessage, PTPCodecError)
     /// A send that failed.
     case sendFailed(PTPOutgoing, UDPError)
 }
