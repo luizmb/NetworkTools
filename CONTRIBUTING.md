@@ -26,7 +26,7 @@ Never push directly to `main` — always open a PR.
 - [ ] `swift test` passes on macOS
 - [ ] `mint run periphery scan` passes
 - [ ] New public APIs have DocC documentation (inline `///` + a `.docc` topic/article where relevant)
-- [ ] CHANGELOG.md updated under `## [Unreleased]`
+- [ ] A changelog fragment in `.changelog/` (see `.changelog/README.md`); don't edit `CHANGELOG.md` directly
 - [ ] Every new `.swift` file starts with `// SPDX-License-Identifier: Apache-2.0`
 
 ## Code Style
@@ -45,7 +45,7 @@ This library follows strict, Haskell-inspired functional programming. See the RE
 
 1. Open a PR against `main` using the PR template (What / Why / How / Tests).
 2. All CI checks (format, lint, build, test, periphery, cross-platform) must pass.
-3. A maintainer reviews and merges. Breaking changes are documented in `CHANGELOG.md`.
+3. A maintainer reviews and merges. Breaking changes are documented in the PR's changelog fragment.
 
 ## License
 

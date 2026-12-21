@@ -40,6 +40,11 @@ jobs:
       # Bump the SPM install version in every doc that pins it (README + DocC articles + docs/),
       # on main, before branching the RC — so main and the eventual v-tag agree. perl -0777 so it
       # matches single-line and multi-line (traits:) `.package(url: "…REPO.git" … from: "X.Y.Z")` blocks.
+      # Gather .changelog/ fragments (one per PR, so parallel PRs never conflict) and the
+      # [Unreleased] section into a dated version section, and delete the fragments.
+      - name: Release ${{ inputs.version }} in CHANGELOG.md
+        run: python3 scripts/changelog-release.py "${{ inputs.version }}"
+
       - name: Bump install version to ${{ inputs.version }} (README + DocC + docs)
         run: |
           REPO="${{ github.event.repository.name }}"
@@ -53,7 +58,8 @@ jobs:
           else
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -am "docs: bump install version to ${VER} (README + DocC + docs)"
+            git add -A CHANGELOG.md .changelog
+            git commit -am "docs: release ${VER} (CHANGELOG, install version in README + DocC + docs)"
             git push origin main
             echo "::notice::install version bumped to ${VER} across docs"
           fi

@@ -58,7 +58,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tools): an actor whose `RunLoopExecutor` runs its jobs on a running run loop. The `params:` argument moves to
   `network(_:queue:runLoop:)`, and `bonjourBrowserStream(browser:)` is removed: a custom browser comes from
   `BonjourWorld(browser:browserQueue:resolver:resolverRunLoop:)`.
-
 - **Breaking:** the Bonjour entry points are static functions on `Bonjour<Output, Failure>`, a typealias for
   `Reader<BonjourWorld, Publisher<Output, Failure>>`, instead of free functions: `Bonjour.browse(serviceType:domain:)`
   (was `bonjourBrowserStream`), `Bonjour.resolve(_:timeout:)` (was `bonjourResolve`) and
@@ -187,6 +186,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Hourglass.
 - `UDP`: a protocol-neutral UDP transport (`UDPTransport`, `UDPSocket`, `Datagram`, `UDPBinding` with reuse,
   broadcast and multicast). `UDPNIO`: its SwiftNIO backend, `UDPTransport.nio` over a `UDPNIOWorld`.
+
+## [0.10.0] - 2026-11-21
+
+### Added
 - `wss://` for the swift-nio WebSocket: `WebSocketConnection.nio(…, tls:)` and `Listener.nioWebSocket(…, tls:)` take a
   swift-nio-ssl `TLSConfiguration` (`nil` for plain `ws://`).
 - TLS for `Transport.nio` and `Listener.nio` (swift-nio-ssl `TLSConfiguration`). New dependency: swift-nio-ssl.
@@ -233,6 +236,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - MQTT transports, one target each: `MQTTNWConnection` (Network.framework, Apple only), `MQTTNIO`
   (SwiftNIO, Apple + Linux) and `MQTTWebSocket` (binary frames over `WebSocketClient`).
 
+## [0.9.0] - 2026-10-16
+
 ### Changed
 - **Breaking:** depends on FP 3.0.0 and ReactiveConcurrency 2.0.0.
 - **Breaking:** route steps are Kleisli arrows into the `ReaderTPublisher` stack (`RouteEffect<Env, O>`), so `>=>`
@@ -251,6 +256,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `esc` / `escAttr` escape in one pass and return the input when there is nothing to escape: 3.8–8.8× faster.
 - Routes split their path pattern once, `Request.path` is stored, and request bodies are not copied per chunk.
   Routing a request is 2.2× faster when the first route matches.
+
+## [0.8.0] - 2026-07-22
+
+### Changed
+- Depends on FP 2.2.0 and ReactiveConcurrency 1.1.0.
+
+## [0.7.1] - 2026-07-19
+
+### Changed
+- Depends on FP 2.x and ReactiveConcurrency 1.0.
+
+## [0.7.0] - 2026-07-07
+
+### Changed
+- **Breaking:** Combine is gone from every module; streams are ReactiveConcurrency `Publisher`s, including the
+  delegate bridges (Multipeer, WebSocket), and the HTTP requesters are unified into one `HTTPClient`.
+- `MultipeerSession` and WebSocket streams multicast to every subscriber.
+- The package builds on Windows (`NetworkServer` is gated on `NIOCore`).
+
+### Added
+- `NetworkClient`: HTTP client decorators — override, record, replay and delay.
+
+### Fixed
+- `NetworkClient` imports `FoundationNetworking` for `URLRequest` / `HTTPURLResponse` on Linux and Windows.
 
 ## [0.6.0] - 2026-07-05
 
@@ -277,7 +306,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial release.
 
-[Unreleased]: https://github.com/luizmb/NetworkTools/compare/v0.6.0...main
+[Unreleased]: https://github.com/luizmb/NetworkTools/compare/v0.10.0...main
+[0.10.0]: https://github.com/luizmb/NetworkTools/compare/v0.9.0...v0.10.0
+[0.9.0]: https://github.com/luizmb/NetworkTools/compare/v0.8.0...v0.9.0
+[0.8.0]: https://github.com/luizmb/NetworkTools/compare/v0.7.1...v0.8.0
+[0.7.1]: https://github.com/luizmb/NetworkTools/compare/v0.7.0...v0.7.1
+[0.7.0]: https://github.com/luizmb/NetworkTools/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/luizmb/NetworkTools/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/luizmb/NetworkTools/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/luizmb/NetworkTools/compare/v0.1.0...v0.4.0
