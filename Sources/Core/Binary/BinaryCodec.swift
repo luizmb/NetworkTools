@@ -55,6 +55,21 @@ public extension Biparser where Input == ByteInput, E == ParseError<Int>, U == [
     }
 }
 
+public extension Biparser where Input == ByteInput, E == ParseError<Int>, U == Void, V == Void {
+    /// `count` reserved bytes: any value is accepted when parsing; zeros are printed.
+    /// - Parameter count: The number of bytes.
+    /// - Returns: A codec of nothing.
+    static func reserved(_ count: Int) -> BinaryCodec<Void> {
+        BinaryCodec<ByteInput>.prefix(count).map(
+            PartialIso<ByteInput, Void, Never>(
+                apply: { _ in .success(()) },
+                unapply: { _ in .success(ByteInput(repeating: 0, count: count)) }
+            ),
+            expecting: "\(count) reserved bytes"
+        )
+    }
+}
+
 private enum ByteRun {
     static let iso = PartialIso<ByteInput, [UInt8], Never>(apply: { .success(Array($0)) }, unapply: { .success(ByteInput($0)) })
 }

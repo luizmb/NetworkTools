@@ -1131,9 +1131,9 @@ IEEE 1588g-2022's names (time transmitter / time receiver).
 ```swift
 import PTP
 
-// Codec: Convert values, Result with specific errors.
-PTPCodec.decoder.run(datagram)   // Result<PTPMessage, PTPDecodingError>
-PTPCodec.encoder.run(message)    // Result<[UInt8], PTPEncodingError>
+// Codec: one BinaryCodec for both directions, and Convert values built from it.
+PTPCodec.decoder.run(datagram)   // Result<PTPMessage, PTPCodecError>
+PTPCodec.encoder.run(message)    // Result<[UInt8], PTPCodecError>
 
 // Offset and path delay from the four timestamps of a Sync / Delay_Req exchange.
 PTPMaths.measurement(t1: sent, t2: received, t3: requestSent, t4: requestReceived)  // PTPMeasurement

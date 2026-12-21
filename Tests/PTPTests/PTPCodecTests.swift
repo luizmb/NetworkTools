@@ -16,6 +16,16 @@ private func hex(_ text: String) -> [UInt8] {
 
 let transmitter = PTPPortIdentity(clockIdentity: 0x0011_22FF_FE33_4455, portNumber: 1)
 
+/// What a failed coding expected.
+private func expected<A>(_ result: Result<A, PTPCodecError>) -> [String] {
+    result.failure.flatMap(PTPCodecError.prism.malformed.preview).map(\.expected) ?? []
+}
+
+/// Where a failed decoding stopped.
+private func position<A>(_ result: Result<A, PTPCodecError>) -> Int? {
+    result.failure.flatMap(PTPCodecError.prism.malformed.preview).flatMap(\.position)
+}
+
 @Suite struct PTPCodecTests {
     /// A two-step Sync laid out field by field from IEEE 1588-2008 §13.3 and §13.6.
     let sync = hex("""
@@ -90,27 +100,32 @@ let transmitter = PTPPortIdentity(clockIdentity: 0x0011_22FF_FE33_4455, portNumb
     @Test func malformedMessagesAreRejected() {
         var wrongVersion = sync
         wrongVersion[1] = 0x01
-        #expect(PTPCodec.decoder.run(wrongVersion) == .failure(.unsupportedVersion(1)))
+        #expect(expected(PTPCodec.decoder.run(wrongVersion)) == ["PTP version 2"])
+        #expect(position(PTPCodec.decoder.run(wrongVersion)) == 1)
         var tooShort = sync
         tooShort[3] = 0x10
-        #expect(PTPCodec.decoder.run(tooShort) == .failure(.invalidLength(16)))
+        #expect(expected(PTPCodec.decoder.run(tooShort)) == ["a message length from 34 to 65,535"])
+        #expect(position(PTPCodec.decoder.run(tooShort)) == 2)
         #expect((try? PTPCodec.decoder.run(Array(sync.prefix(40))).get()) == nil)
     }
 
     @Test func valuesTheWireCantHoldAreRefused() {
         let header = PTPHeader(sourcePortIdentity: transmitter, sequenceID: 0)
         let late = PTPMessage(header: header, body: .sync(originTimestamp: PTPTimestamp(seconds: 1 << 48, nanoseconds: 0)))
-        #expect(PTPCodec.encoder.run(late) == .failure(.secondsOutOfRange(1 << 48)))
+        let timestampLimits = ["a timestamp of at most 48-bit seconds and nanoseconds below 1,000,000,000"]
+        #expect(expected(PTPCodec.encoder.run(late)) == timestampLimits)
         let overfull = PTPMessage(header: header, body: .sync(originTimestamp: PTPTimestamp(seconds: 0, nanoseconds: 1_000_000_000)))
-        #expect(PTPCodec.encoder.run(overfull) == .failure(.nanosecondsOutOfRange(1_000_000_000)))
+        #expect(expected(PTPCodec.encoder.run(overfull)) == timestampLimits)
         let wide = PTPMessage(header: header.with(transportSpecific: 16), body: .sync(originTimestamp: .zero))
-        #expect(PTPCodec.encoder.run(wide) == .failure(.nibbleOutOfRange(16)))
+        #expect(expected(PTPCodec.encoder.run(wide)) == ["two 4-bit fields"])
+        let longTLV = PTPTLV(type: 3, value: [UInt8](repeating: 0, count: 65_536))
+        #expect(expected(PTPCodec.tlvEncoder.run([longTLV])) == ["a length that fits UInt16"])
     }
 
     @Test func everyEncodableMessageDecodesBackToItself() {
         var rng = SplitMix64(seed: 1_588)
         let failures = messages.array(ofCount: 500).runInPlace(&rng).filter { message in
-            PTPCodec.encoder.run(message).flatMap { PTPCodec.decoder.run($0).mapError { _ in .messageTooLong(0) } } != .success(message)
+            PTPCodec.encoder.run(message).flatMap(PTPCodec.decoder.run) != .success(message)
         }
         #expect(failures.isEmpty)
     }
