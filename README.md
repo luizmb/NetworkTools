@@ -7,7 +7,7 @@
 
 **[→ Full API Documentation](https://ios.lu/NetworkTools)**
 
-A suite of Swift packages for HTML templating, HTTP client networking, and HTTP server hosting. Built on functional programming principles using [`FP`](https://github.com/luizmb/FP): every public API uses `Reader` for dependency injection, `Result` for error handling, [ReactiveConcurrency](https://github.com/luizmb/ReactiveConcurrency)'s `Publisher` (a cold, lazy, composable async stream) for async work, and `FunctionWrapper` for composable function types. No Combine, no force-unwraps, no `fatalError`, no silent failures.
+A suite of Swift packages for networking: HTTP client and server, WebSockets, Bonjour and mDNS, UDP and TCP transports, RTSP, RTP, PTP, AirPlay's wire formats, Sony cameras over PTP/IP, MQTT, and the codecs they share. Built on functional programming principles using [`FP`](https://github.com/luizmb/FP): every public API uses `Reader` for dependency injection, `Result` for error handling, and [ReactiveConcurrency](https://github.com/luizmb/ReactiveConcurrency)'s `Publisher` (a cold, lazy, composable async stream) for async work. Protocols are pure state machines and codecs; sockets, clocks and randomness are injected. No Combine, no force-unwraps, no `fatalError`, no silent failures.
 
 **Platforms:** macOS 14+, iOS 17+, tvOS 17+, watchOS 10+
 
@@ -15,7 +15,7 @@ A suite of Swift packages for HTML templating, HTTP client networking, and HTTP 
 
 ## Packages
 
-- [Core](#core) — codec layer (`Convert`, `DataEncoder`/`DataDecoder` + factories) shared by the other packages
+- [Core](#core) — codec layer shared by the other packages: `DataEncoder`/`DataDecoder` and their factories, binary parsers and encoders, and `BinaryCodec`/`TextCodec` (one description that parses and prints)
 - [HTMLTemplating](#htmltemplating) — file-based HTML template engine with `{{}}` directives
 - [Multipeer](#multipeer) — `MultipeerConnectivity` wrapper exposing advertiser/browser/session events as `Publisher`s
 - [NetworkClient](#networkclient) — composable HTTP client: one `HTTPClient` type + pure decorators for mocking, recording, and replaying
@@ -29,7 +29,8 @@ A suite of Swift packages for HTML templating, HTTP client networking, and HTTP 
 - [MDNS](#mdns) — pure Swift mDNS / DNS-SD querier (RFC 6762/6763): DNS codec and query state machine, run over `UDP`
 - [AirPlay](#airplay) — AirPlay 1 and 2 control packets (sync, anchor, resend, timing) — pure
 - [Body codecs](#body-codecs) — binary property lists (`PropertyList`), HomeKit TLV8 (`TLV8`) and SDP session descriptions (`SDP`) — pure
-- [RTP](#rtp) — RTP and RTCP (RFC 3550): codecs, sender state machine, sequence comparison, stream framing (RFC 4571) and a UDP sender
+- [RTP](#rtp) — RTP and RTCP (RFC 3550): codecs, sender state machine, receiver statistics, sequence comparison, stream framing (RFC 4571) and a UDP sender
+- [PTP](#ptp) — IEEE 1588 Precision Time Protocol: codec, time transmitter and time receiver as pure state machines, and a session over `UDP` (AirPlay 2's clock)
 - [PTP/IP and Sony cameras](#ptpip-and-sony-cameras) — ISO 15740 over IP (`PTPIP`): codecs and a pure session machine with drivers; Sony's capture, download, live view and discovery (`SonyCamera`)
 - [MQTT](#mqtt) — MQTT 3.1.1 and 5: packet model and codec, client (`MQTTClient`), broker (`MQTTBroker`) and bridge (`MQTTBridge`) as pure state machines, and one target per transport (`MQTTNWConnection`, `MQTTNIO`, `MQTTWebSocket`)
 
@@ -51,7 +52,7 @@ Android on an emulator, Windows); ❌ means the product does nothing there.
 | **WebSocketClient** | ✅ | ✅ | ✅ | ❌ | `URLSessionWebSocketTask` on Apple; anywhere else through `WebSocketClientNIO` |
 | **WebSocketClientNIO** | ✅ | ✅ | ✅ | ❌ | swift-nio WebSocket (`ws://` and `wss://`) |
 | **Multipeer** | ✅ | ❌ | ❌ | ❌ | `MultipeerConnectivity` |
-| **BonjourService** | ✅ | ✅ | ✅ | ❌ | `Network` / `NetService` on Apple; browse and resolve through `MDNS` + `UDPNIO` on Linux and Android (no advertising there yet) |
+| **BonjourService** | ✅ | ✅ | ✅ | ❌ | `Network` / `NetService` on Apple; browse, resolve and advertise through `MDNS` + `UDPNIO` (and `TCPNIO` for the listener) on Linux and Android |
 | **UDP** | ✅ | ✅ | ✅ | ✅ | Transport abstraction — pure |
 | **UDPNIO** | ✅ | ✅ | ✅ | ❌ | swift-nio UDP: unicast, broadcast, multicast |
 | **UDPPosix** | ✅ | ✅ | ✅ | ❌ | POSIX sockets with kernel receive timestamps (`SO_TIMESTAMPNS` / `SO_TIMESTAMP`) |
@@ -65,6 +66,9 @@ Android on an emulator, Windows); ❌ means the product does nothing there.
 | **TLV8** | ✅ | ✅ | ✅ | ✅ | HomeKit TLV8 codec — pure |
 | **SDP** | ✅ | ✅ | ✅ | ✅ | Session description codec (RFC 4566) — pure |
 | **RTP** | ✅ | ✅ | ✅ | ✅ | RTP and RTCP codecs, sender, framing — pure; `RTPSession` sends over a `UDPTransport` (none runs on Windows yet) |
+| **PTP** | ✅ | ✅ | ✅ | ✅ | IEEE 1588 codec and state machines — pure; `PTPSession` runs over a `UDPTransport` (none runs on Windows yet) |
+| **PTPIP** | ✅ | ✅ | ✅ | ✅ | PTP/IP codecs, session machine and drivers — pure; sessions need a `TCPTransport` (none runs on Windows yet) |
+| **SonyCamera** | ✅ | ✅ | ✅ | ❌ | Sony operations and driver everywhere; discovery needs `BonjourService` (Apple, Linux, Android) |
 | **MQTT** | ✅ | ✅ | ✅ | ✅ | Packet model, codec, topic matching — pure |
 | **MQTTClient** | ✅ | ✅ | ✅ | ❌ | Connecting needs a transport below; none runs on Windows yet |
 | **MQTTBroker** | ✅ | ✅ | ✅ | ❌ | Accepting needs a listener below; none runs on Windows yet |
@@ -90,6 +94,7 @@ Add individual products to your targets as needed:
 ```swift
 .product(name: "Core",            package: "NetworkTools"),
 .product(name: "HTMLTemplating",  package: "NetworkTools"),
+.product(name: "Multipeer",       package: "NetworkTools"),
 .product(name: "NetworkClient",   package: "NetworkTools"),
 .product(name: "HTTPRouting",     package: "NetworkTools"),
 .product(name: "NetworkServer",   package: "NetworkTools"),
@@ -110,6 +115,9 @@ Add individual products to your targets as needed:
 .product(name: "PropertyList",    package: "NetworkTools"),
 .product(name: "TLV8",            package: "NetworkTools"),
 .product(name: "SDP",             package: "NetworkTools"),
+.product(name: "PTP",             package: "NetworkTools"),
+.product(name: "PTPIP",           package: "NetworkTools"),
+.product(name: "SonyCamera",      package: "NetworkTools"),
 .product(name: "MQTT",            package: "NetworkTools"),
 .product(name: "MQTTClient",      package: "NetworkTools"),
 .product(name: "MQTTBroker",      package: "NetworkTools"),
@@ -340,13 +348,11 @@ All IO is fully contained in the environment — `HTMLTemplate.render` never tou
 
 ## Core
 
-Shared building blocks used by the other packages — the codec layer (`Convert`, `DataEncoder`/`DataDecoder`, and their factories). The `Loading<Success, Failure>` lifecycle enum used to live here; it now lives in [FP's `DataStructure` module](https://github.com/luizmb/FP/blob/main/docs/types/Loading.md) (from `v1.7.0` onwards) so any project can use it. Add `import DataStructure` to access it.
+Shared building blocks used by the other packages: the codec layer. (The `Loading<Success, Failure>` lifecycle enum that used to live here is in [FP's `DataStructure` module](https://github.com/luizmb/FP/blob/main/docs/types/Loading.md).)
 
-### `Convert<Input, Output, Failure>`
+### `Convert`, `DataDecoder` and `DataEncoder`
 
-`Convert<Input, Output, Failure>` is a `FunctionWrapper` around `(Input) -> Result<Output, Failure>`. It is a reusable, composable fallible conversion as a first-class value, supporting the full Functor / Applicative / Monad hierarchy.
-
-Concrete typealiases pin the type parameters for common uses:
+`Convert<Input, Output, Failure>` is FP's alias for `ReaderTResult<Input, Failure, Output>`: a fallible conversion `(Input) -> Result<Output, Failure>` as a first-class value, with everything FP defines for the transformer (functor, applicative, monad, `contramap`). Core pins it for the common codecs:
 
 ```swift
 // Data -> Result<D, DecodingError>
@@ -360,45 +366,38 @@ public typealias DictionaryDecoder<D: Decodable> = Convert<[String: String], D, 
 ```
 
 ```swift
-let userDecoder: DataDecoder<User>   = JSONDecoder().dataDecoder(for: User.self)
+let userDecoder: DataDecoder<User> = JSONDecoder().dataDecoder(for: User.self)
 let albumEncoder: DataEncoder<Album> = JSONEncoder().dataEncoder(for: Album.self)
 
-// Call directly:
-let result: Result<User, DecodingError>  = userDecoder(jsonData)
-let encoded: Result<Data, EncodingError> = albumEncoder(myAlbum)
+userDecoder.run(jsonData)     // Result<User, DecodingError>
+albumEncoder.run(myAlbum)     // Result<Data, EncodingError>
+
+// Adapt the input before the conversion runs:
+let stringDecoder: Convert<String, User, DecodingError> = userDecoder.contramap { Data($0.utf8) }
 ```
 
-### `DataDecoderFactory` / `DataEncoderFactory`
+`DataDecoderFactory` / `DataEncoderFactory` are protocols satisfied by `JSONDecoder` / `JSONEncoder` (and any custom codec), so the codec is injected as a dependency rather than constructed inline.
 
-Protocols satisfied by `JSONDecoder` / `JSONEncoder` (and any custom codec). They let you inject the codec as a dependency rather than constructing it inline.
+> Decoding values flowing through a `Publisher` lives with the client that produces them: see NetworkClient's `Publisher.validateStatusCode()` / `.decode(using:)`.
+
+### Codecs: one description, both directions
+
+`BinaryCodec<A>` is FP's `Codec` over bytes (with `ParseError<Int>`): a single description that both parses and prints. Core adds the byte primitives (`byte`, `integer(_:)` in either byte order, `bytes(count:)`, `remaining`), and FP's structural combinators (`zip`, `many`, `isolate`, `lengthPrefixed(by:)`, `countPrefixed(by:)`, `oneOf`) put them together. `TextCodec<A>` does the same for text, with number syntax: `integer(radix:)` and finite `decimal`.
 
 ```swift
-func makeDecoder() -> DataDecoderFactory {
-    let d = JSONDecoder()
-    d.keyDecodingStrategy = .convertFromSnakeCase
-    return d
-}
+let blob = BinaryCodec<[UInt8]>.remaining.lengthPrefixed(by: BinaryCodec<UInt8>.byte)
+blob.parseAll([0x02, 0xCA, 0xFE])   // .success([0xCA, 0xFE])
+blob.print([0xCA, 0xFE])            // .success([0x02, 0xCA, 0xFE])
+
+TextCodec<Int>.integer(radix: 16).print(255)    // .success("ff")
+TextCodec<Double>.decimal.parseAll("-12.5e3")   // .success(-12500)
 ```
 
-### `Convert` — contravariant functor
+`TLV8` and `HTTPRouting` are written this way. Printing costs more per element than a hand-written encoder in FP 4.0 (FP#146), so formats with many small fields still use the parser and encoder below.
 
-`contramap` maps over the *input* type, adapting a `Convert<Input, Output, Failure>` to accept a different input by pre-processing it before the conversion runs:
+### Binary parsers and encoders — `ByteParser` / `ByteEncoder`
 
-```swift
-let userDecoder: DataDecoder<User> = JSONDecoder().dataDecoder(for: User.self)
-
-// Adapt to accept String instead of Data:
-let stringDecoder: Convert<String, User, DecodingError> =
-    userDecoder.contramap { Data($0.utf8) }
-```
-
-> Decoding/encoding values flowing through a `Publisher` lives with the client that produces them — see NetworkClient's `Publisher.validateStatusCode()` / `.decode(using:)`.
-
-### Binary codecs — `ByteParser` / `ByteEncoder`
-
-Building blocks for binary wire formats, shared by every protocol package (MQTT today; mDNS, PTP/IP, MIDI SysEx… later).
-
-`ByteParser<A, Failure>` is FP's `Parser` over `ArraySlice<UInt8>` — a parser monad with every FP operator — plus byte primitives (big/little-endian integers, variable-length integers, UTF-8) and combinators (`ByteParsers.isolate`, `manyUntilEnd`, `count`, `optional`, backtracking `<|>`):
+`ByteParser<A, Failure>` is FP's `Parser` over `ArraySlice<UInt8>`, with byte primitives (big/little-endian integers, variable-length integers, UTF-8) and combinators (`ByteParsers.isolate`, `manyUntilEnd`, `count`, `optional`, backtracking `<|>`). MQTT, mDNS, RTP, PTP and PTP/IP are written with it:
 
 ```swift
 typealias P<A: Sendable> = BinaryParser<A>
@@ -407,7 +406,7 @@ let string: P<String> = P<UInt16>.integer(.big) >>- { P<String>.utf8(count: Int(
 string.parseAll([0x00, 0x02, 0x68, 0x69])   // .success("hi")
 ```
 
-`ByteEncoder<A, Failure>` is `Convert<A, [UInt8], Failure>`. `Convert` is now a `Monoid` whenever its output is, so encoders compose with `<>`, each field `contramap`-ped onto its encoder:
+`ByteEncoder<A, Failure>` is `Convert<A, [UInt8], Failure>`. It is a `Monoid` whenever its output is, so encoders compose with `<>`, each field `contramap`-ped onto its encoder:
 
 ```swift
 typealias Enc<A> = ByteEncoder<A, BinaryEncodeError>
@@ -825,8 +824,8 @@ let preferred = [IP("192.168.1.1")!, IP("::1")!].preferredAddress // -> .ipv6(::
 
 ## UDP
 
-`UDP` describes a datagram socket as values, so protocols over UDP (mDNS today; SSDP and others
-later) are written against it and stay free of a socket library. `UDPNIO` opens one with SwiftNIO;
+`UDP` describes a datagram socket as values, so protocols over UDP (mDNS, RTP and PTP) are written
+against it and stay free of a socket library. `UDPNIO` opens one with SwiftNIO;
 `UDPPosix` opens one with plain POSIX sockets and reads the kernel's receive timestamps.
 
 ```swift
@@ -1349,11 +1348,12 @@ Both are tested end to end (client ↔ `MQTTBroker` over TLS and over `wss://`, 
 
 ## Design principles
 
-All three packages follow the same functional conventions via [`FP`](https://github.com/luizmb/FP):
+Every package follows the same functional conventions via [`FP`](https://github.com/luizmb/FP):
 
-- **`Reader`** for dependency injection (template environment, server environment, request threading). No `init` injection, no stored globals.
-- **`Result`** instead of `throws` at all public API boundaries. Errors are values.
-- **`Publisher`** (ReactiveConcurrency — cold, lazy, composable) for all async work, across the client, server, and streaming APIs. No Combine.
-- **`FunctionWrapper`** for any `(A) -> B` that should be composable — `HTTPClient`, `Convert` / `DataDecoder` / `DataEncoder`, and `Endo` all conform.
+- **`Reader`** for dependency injection: entry points are static functions on a typealias of what they return (`Bonjour.browse`, `Multipeer.advertise`, `HTTPServer.start`, `HTMLTemplate.render`), and the world they read holds every effect (sockets, clocks, randomness, queues). No stored globals.
+- **`Result`** instead of `throws` at all public API boundaries. Errors are values with specific types.
+- **`Publisher`** (ReactiveConcurrency — cold, lazy, composable) for all async work. No Combine.
+- **Pure protocols:** each protocol is a codec plus `Stateful` state machine steps; the socket and timer adapters are the only effects, so the protocol logic is tested without a network.
+- **Codecs apart from the model:** message types are plain data; their `Convert` values and codecs live in a `…Codec` namespace.
 - **Alternative (`<|>`)** for router composition — tries left then right (only 404 falls through), identity is `Router.empty`.
 - **No crashing operations** — no force-unwrap, no `fatalError`, no `try!`. All failure paths return `Result` or publisher errors.
