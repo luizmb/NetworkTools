@@ -66,15 +66,19 @@ public struct MDNSQuerierConfiguration: Sendable, Hashable {
     public static let standard = MDNSQuerierConfiguration(initialInterval: .seconds(1), maximumInterval: .seconds(3_600))
 }
 
-/// A cached record and when it arrived.
+/// A cached record, when it arrived, and how many cache-maintenance queries were sent for it.
 @Lenses(.lensesOnly)
 public struct MDNSCacheEntry: Sendable, Hashable {
     public let record: DNSResourceRecord
     public let receivedAt: Duration
+    /// How many of the refresh points (``MDNSQuerier/refreshPoints``) this copy has passed and
+    /// been re-queried at. A fresh copy of the record starts again at `0`.
+    public internal(set) var refreshes: Int
 
-    public init(record: DNSResourceRecord, receivedAt: Duration) {
+    public init(record: DNSResourceRecord, receivedAt: Duration, refreshes: Int = 0) {
         self.record = record
         self.receivedAt = receivedAt
+        self.refreshes = refreshes
     }
 
     /// When the record's TTL runs out.
@@ -140,14 +144,26 @@ public enum MDNSQuerier {
         return MDNSQuerierState.lens.scheduledQuestions.set(empty, questions(empty))
     }
 
+    /// The points in a record's lifetime, in percent of its TTL, at which the querier asks for it
+    /// again if no fresh copy arrived (RFC 6762 §5.2). Without them, a record whose only answer
+    /// was lost would expire between two backed-off periodic queries and the service would
+    /// disappear while it is still there. RFC 6762 adds up to 2% of random variation to each
+    /// point; these are exact, so the querier stays deterministic.
+    public static let refreshPoints = [80, 85, 90, 95]
+
     /// Reacts to one input: absorb it (advance the clock, purge, cache relevant records), restart
-    /// the schedule if the questions changed, then send the query if one is due.
+    /// the schedule if the questions changed, send the query if one is due, then ask again for
+    /// the cached records that reached a refresh point.
     /// - Parameter configuration: The query timing.
     /// - Returns: For each input, the state transition, yielding the messages to multicast.
     public static func step(
         _ configuration: MDNSQuerierConfiguration
     ) -> @Sendable (MDNSQuerierInput) -> Stateful<MDNSQuerierState, [DNSMessage]> {
-        { input in absorb(input) *> reschedule(configuration) *> sendDueQuery(configuration) }
+        { input in
+            (absorb(input) *> reschedule(configuration) *> sendDueQuery(configuration)) >>- { sent in
+                refreshDueRecords(alreadyAsked: sent.flatMap(\.questions)).map { sent + $0 }
+            }
+        }
     }
 
     /// The instances currently known.

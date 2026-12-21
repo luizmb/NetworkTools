@@ -75,12 +75,17 @@ public extension BonjourWorld {
     /// let world = BonjourWorld.nio(UDPNIOWorld(group: group, clock: ContinuousClock().eraseToAnyClock()))
     /// Bonjour.browse(serviceType: "_airplay._tcp").run(world)
     /// ```
-    /// - Parameter udp: The event loop group sockets run on, and the clock that both stamps
-    ///   datagrams and times the mDNS querier and responder.
+    ///
+    /// On a machine with several networks up, name the one to use by its IPv4 address:
+    /// `BonjourWorld.nio(udp, interface: "192.168.1.30")`.
+    /// - Parameters:
+    ///   - udp: The event loop group sockets run on, and the clock that both stamps datagrams and
+    ///     times the mDNS querier and responder.
+    ///   - interface: The IPv4 address of the interface mDNS uses, or `nil` for the system's choice.
     /// - Returns: The world.
-    static func nio(_ udp: UDPNIOWorld) -> BonjourWorld {
+    static func nio(_ udp: UDPNIOWorld, interface: String? = nil) -> BonjourWorld {
         BonjourWorld(
-            mdns: MDNSWorld(transport: UDPTransport.nio.run(udp), clock: udp.clock),
+            mdns: MDNSWorld(transport: UDPTransport.nio.run(udp), clock: udp.clock, interface: interface),
             listener: TCPListener.nio.run(TCPNIOWorld(group: udp.group)),
             host: .systemHost,
             entropy: Publisher { continuation async throws(Never) in

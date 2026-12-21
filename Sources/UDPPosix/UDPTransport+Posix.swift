@@ -76,7 +76,8 @@ private func openSocket(_ binding: UDPBinding, world: UDPPosixWorld) -> Result<U
 private func configureMulticast(_ multicast: UDPMulticast?, descriptor: Int32) -> Result<Void, UDPError> {
     guard let multicast else { return .success(()) }
     let statuses = [cudpposix_set_multicast(descriptor, multicast.ttl, multicast.loopback ? 1 : 0)]
-        + multicast.groups.map { cudpposix_join(descriptor, $0) }
+        + (multicast.interface.map { [cudpposix_set_multicast_interface(descriptor, $0)] } ?? [])
+        + multicast.groups.map { cudpposix_join(descriptor, $0, multicast.interface) }
     return statuses.first { $0 < 0 }.map { .failure(.joinFailed(message($0))) } ?? .success(())
 }
 

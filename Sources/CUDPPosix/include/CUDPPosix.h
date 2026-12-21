@@ -20,8 +20,13 @@ int cudpposix_open(const char *host, uint16_t port, int reuse, int broadcast);
 /// Sets the outgoing multicast TTL (hop limit) and loopback for the socket's address family.
 int cudpposix_set_multicast(int fd, uint8_t ttl, int loopback);
 
-/// Joins a multicast group (numeric address of the socket's family) on the default interface.
-int cudpposix_join(int fd, const char *group);
+/// Joins a multicast group (numeric address of the socket's family). For an IPv4 group,
+/// `interface` is the numeric IPv4 address of the local interface to join on, or NULL for the one
+/// the system picks; IPv6 groups always join on the system's choice.
+int cudpposix_join(int fd, const char *group, const char *interface);
+
+/// Sends IPv4 multicast from the local interface with this numeric IPv4 address (IP_MULTICAST_IF).
+int cudpposix_set_multicast_interface(int fd, const char *interface);
 
 /// The port the socket is bound to, or -errno.
 int cudpposix_local_port(int fd);

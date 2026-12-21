@@ -116,7 +116,24 @@ int cudpposix_set_multicast(int fd, uint8_t ttl, int loopback) {
     return setsockopt(fd, IPPROTO_IP, IP_MULTICAST_LOOP, &loop, sizeof(loop)) == 0 ? 0 : -errno;
 }
 
-int cudpposix_join(int fd, const char *group) {
+static int ipv4_interface(const char *interface, struct in_addr *out) {
+    if (interface == NULL) {
+        out->s_addr = htonl(INADDR_ANY);
+        return 0;
+    }
+    return inet_pton(AF_INET, interface, out) == 1 ? 0 : -EINVAL;
+}
+
+int cudpposix_set_multicast_interface(int fd, const char *interface) {
+    struct in_addr address;
+    int status = ipv4_interface(interface, &address);
+    if (status != 0) {
+        return status;
+    }
+    return setsockopt(fd, IPPROTO_IP, IP_MULTICAST_IF, &address, sizeof(address)) == 0 ? 0 : -errno;
+}
+
+int cudpposix_join(int fd, const char *group, const char *interface) {
     struct sockaddr_storage address;
     socklen_t length;
     int status = numeric_address(group, 0, &address, &length);
@@ -132,7 +149,10 @@ int cudpposix_join(int fd, const char *group) {
     struct ip_mreq request;
     memset(&request, 0, sizeof(request));
     request.imr_multiaddr = ((struct sockaddr_in *)&address)->sin_addr;
-    request.imr_interface.s_addr = htonl(INADDR_ANY);
+    status = ipv4_interface(interface, &request.imr_interface);
+    if (status != 0) {
+        return status;
+    }
     return setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &request, sizeof(request)) == 0 ? 0 : -errno;
 }
 

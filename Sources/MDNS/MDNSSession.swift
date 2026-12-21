@@ -6,18 +6,23 @@ import ReactiveConcurrency
 import ReactiveConcurrencyTransformers
 import UDP
 
-/// The effects an mDNS session needs, supplied at the application's boundary through `Reader`.
-/// Only effects live here; timing and other plain values are arguments (``MDNSQuerierConfiguration``).
+/// The effects an mDNS session needs, supplied at the application's boundary through `Reader`,
+/// and where they happen. Timing and other plain values are arguments (``MDNSQuerierConfiguration``).
 public struct MDNSWorld: Sendable {
     /// Opens the multicast socket.
     public let transport: UDPTransport
     /// Times the session: input timestamps, ticks, query backoff, TTL expiry and resolve timeouts.
     /// Hourglass's `TestClock` / `ImmediateClock` make sessions deterministic in tests.
     public let clock: AnyClock<Duration>
+    /// The IPv4 address of the network interface mDNS listens and sends on, or `nil` for the one
+    /// the system picks. Name it when the machine has several, such as a Raspberry Pi with both
+    /// Ethernet and Wi-Fi up, or a Mac on a VPN.
+    public let interface: String?
 
-    public init(transport: UDPTransport, clock: AnyClock<Duration>) {
+    public init(transport: UDPTransport, clock: AnyClock<Duration>, interface: String? = nil) {
         self.transport = transport
         self.clock = clock
+        self.interface = interface
     }
 }
 
@@ -51,15 +56,23 @@ public enum MDNS {
     /// The IPv4 mDNS group and port.
     public static let group = UDPEndpoint(host: "224.0.0.251", port: 5_353)
 
-    /// The socket mDNS needs: port 5353 shared with the system responder, the mDNS group joined,
-    /// multicast TTL 255.
-    public static let binding = UDPBinding(
-        host: "0.0.0.0",
-        port: 5_353,
-        reuseAddress: true,
-        broadcast: false,
-        multicast: UDPMulticast(groups: [group.host], ttl: 255, loopback: true)
-    )
+    /// The socket mDNS needs on the interface the system picks: port 5353 shared with the system
+    /// responder, the mDNS group joined, multicast TTL 255.
+    public static let binding = binding(interface: nil)
+
+    /// The socket mDNS needs, on one interface.
+    /// - Parameter interface: The interface's IPv4 address, or `nil` for the system's choice.
+    /// - Returns: Port 5353 shared with the system responder, the mDNS group joined on that
+    ///   interface, multicast sent from it with TTL 255.
+    public static func binding(interface: String?) -> UDPBinding {
+        UDPBinding(
+            host: "0.0.0.0",
+            port: 5_353,
+            reuseAddress: true,
+            broadcast: false,
+            multicast: UDPMulticast(groups: [group.host], ttl: 255, loopback: true, interface: interface)
+        )
+    }
 
     /// Runs a querier: binds the socket, multicasts the queries the state machine asks for, and
     /// emits the state after every received message and every tick, with diagnostics in between.
@@ -72,7 +85,7 @@ public enum MDNS {
         configuration: MDNSQuerierConfiguration
     ) -> Reader<MDNSWorld, Publisher<Either<MDNSDiagnostic, MDNSQuerierState>, MDNSError>> {
         Reader { world in
-            world.transport.bind(binding)
+            world.transport.bind(binding(interface: world.interface))
                 .mapError(MDNSError.transport)
                 .flatMap { socket in
                     Publisher.now(clock: world.clock)

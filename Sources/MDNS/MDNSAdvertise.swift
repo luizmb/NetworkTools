@@ -24,7 +24,7 @@ public extension MDNS {
         until stop: Publisher<Void, Never>
     ) -> Reader<MDNSWorld, Publisher<Either<MDNSDiagnostic, MDNSResponderEvent>, MDNSError>> {
         Reader { world in
-            world.transport.bind(binding)
+            world.transport.bind(binding(interface: world.interface))
                 .mapError(MDNSError.transport)
                 .flatMap { socket in
                     Publisher.now(clock: world.clock)
