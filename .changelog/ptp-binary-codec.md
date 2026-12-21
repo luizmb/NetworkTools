@@ -2,6 +2,8 @@
 - `Core`: record codecs in the monadic-biparser style. `at(_:)` makes a codec print one field of a larger value,
   `apply(_:)` combines fields applicatively (`Biparser.pure(curry(T.init)).apply(…).apply(…)`), and
   `BinaryCodec.reserved(_:)` skips reserved bytes when parsing and prints zeros.
+- `RTSPCodec.startLine` and `RTSPStartLine`: the request line and status line of RTSP (and HTTP) as one `TextCodec`.
+  The RTSP decoder and encoders read and write start lines through it; their errors are unchanged.
 - `PTPCodec.codec` and `PTPCodec.tlvCodec`: PTP messages and TLVs described once, as `BinaryCodec`s, for both
   directions.
 
