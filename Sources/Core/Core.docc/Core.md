@@ -8,7 +8,7 @@ factories.
 
 **NetworkTools** is a suite of composable Swift networking packages built on functional programming
 principles (via [`FP`](https://github.com/luizmb/FP)): `Reader` for dependency injection, `Result`
-for errors, ReactiveConcurrency's `Publisher` for async, and `FunctionWrapper` for composable functions.
+for errors, and ReactiveConcurrency's `Publisher` for async.
 No force-unwraps, no `fatalError`, no silent failures.
 
 `Core` is the base module. The suite's other products layer on top of it:

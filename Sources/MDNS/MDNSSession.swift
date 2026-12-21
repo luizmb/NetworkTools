@@ -209,7 +209,7 @@ private struct Transition: Sendable {
         self.output = output
     }
 
-    /// From a querier step's `runStateful` result.
+    /// From a querier step's `run` result.
     init(_ stepped: ([DNSMessage], MDNSQuerierState)) {
         self.init(state: stepped.1, output: .right(stepped.0))
     }
