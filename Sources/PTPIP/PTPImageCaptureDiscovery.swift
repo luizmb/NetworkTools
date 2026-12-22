@@ -102,9 +102,11 @@ final class CameraBrowser: NSObject, ICDeviceBrowserDelegate, @unchecked Sendabl
         super.init()
         browser.delegate = self
         #if os(iOS)
-        browser.requestControlAuthorization { [browser] status in
+        // Weakly, through `self` (`Sendable`; `ICDeviceBrowser` isn't): the answer can come after the
+        // subscription is cancelled, and a stopped browser must not start again.
+        browser.requestControlAuthorization { [weak self] status in
             DispatchQueue.main.async {
-                if status == .authorized { browser.start() }
+                if status == .authorized { self?.browser.start() }
             }
         }
         #else
@@ -133,6 +135,9 @@ final class CameraBrowser: NSObject, ICDeviceBrowserDelegate, @unchecked Sendabl
 ///
 /// `@unchecked Sendable`: made on the main actor, and ImageCaptureCore calls its delegate methods on
 /// the main thread; what it shares across tasks is ``ending``, which guards its own state.
+///
+/// ImageCaptureCore keeps its delegate `assign`ed, neither weak nor retained, so the session takes
+/// itself out as delegate when it goes away: when opening fails, or is cancelled, no link holds it.
 final class CameraSession: NSObject, ICCameraDeviceDelegate, @unchecked Sendable {
     let device: CameraDevice
     let ending = SessionEnding()
@@ -141,6 +146,10 @@ final class CameraSession: NSObject, ICCameraDeviceDelegate, @unchecked Sendable
         self.device = device
         super.init()
         device.camera.delegate = self
+    }
+
+    deinit {
+        if device.camera.delegate === self { device.camera.delegate = nil }
     }
 
     func close() -> Publisher<Void, Never> {
