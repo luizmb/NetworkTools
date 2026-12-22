@@ -89,7 +89,6 @@ private let loopback = UDPBinding(host: "127.0.0.1", port: 0, reuseAddress: fals
         #expect(result.map { if case .failure(.bindFailed) = $0 { true } else { false } } == true)
     }
 }
-#endif
 
 @Suite struct UDPSocketDefaultBatchTests {
     @Test func withoutABatchSendEachDatagramIsSentInTurnUntilOneFails() async {
@@ -120,3 +119,4 @@ private final class Box: @unchecked Sendable {
     func append(_ payload: [UInt8]) { lock.withLock { stored.append(payload) } }
     var values: [[UInt8]] { lock.withLock { stored } }
 }
+#endif
