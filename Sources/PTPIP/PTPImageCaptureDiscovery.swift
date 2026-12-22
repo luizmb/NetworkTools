@@ -102,9 +102,10 @@ final class CameraBrowser: NSObject, ICDeviceBrowserDelegate, @unchecked Sendabl
         super.init()
         browser.delegate = self
         #if os(iOS)
-        browser.requestControlAuthorization { [browser] status in
+        // Through `self`, which is `Sendable`: `ICDeviceBrowser` isn't, and the grant arrives off the main thread.
+        browser.requestControlAuthorization { [self] status in
             DispatchQueue.main.async {
-                if status == .authorized { browser.start() }
+                if status == .authorized { self.browser.start() }
             }
         }
         #else
