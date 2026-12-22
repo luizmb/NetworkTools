@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `HTTPServer.serve(host:port:router:webSockets:maximumWebSocketMessageSize:)` (NetworkServer): the server as a lazy,
+  cancellable `Publisher<HTTPServerListening, HTTPServerError>`. Subscribing binds and emits the port actually bound,
+  so port 0 works; cancelling stops the server. It blocks no thread, unlike `start`. (#88)
+
 ## [1.0.0] - 2026-12-21
 
 ### Added
