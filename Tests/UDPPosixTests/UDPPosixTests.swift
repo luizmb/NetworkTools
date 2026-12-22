@@ -71,6 +71,24 @@ private let loopback = UDPBinding(host: "127.0.0.1", port: 0, reuseAddress: fals
         #expect(result.map { if case .failure(.joinFailed) = $0 { true } else { false } } == true)
     }
 
+    @Test func aBatchArrivesWholeAndInOrder() async {
+        let result = await udp.bind(loopback)
+            .zip(udp.bind(loopback))
+            .flatMap { receiver, sender in
+                receiver.receive
+                    .prefix(3)
+                    .merge(with: sender
+                        .sendAll((1...3).map { Datagram(remote: UDPEndpoint(host: "127.0.0.1", port: receiver.localPort), payload: [$0]) })
+                        .flatMap { _ in Publisher<Datagram, UDPError>.empty() })
+                    .prefix(3)
+                    .map(\.payload)
+                    .collect()
+            }
+            .firstResultTask()
+            .run()
+        #expect((try? result?.get()) == [[1], [2], [3]])
+    }
+
     @Test func bindingAnInvalidAddressFails() async {
         let result = await udp.bind(UDPBinding(host: "not-an-ip", port: 0, reuseAddress: false, broadcast: false, multicast: nil))
             .firstResultTask()

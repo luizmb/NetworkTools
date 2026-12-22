@@ -144,6 +144,24 @@ private func udpSocket(_ channel: any Channel, inbound: AsyncStream<Result<Datag
                 }
             }
         },
+        sendAll: { datagrams in
+            .future { () async -> Result<Void, UDPError> in
+                do {
+                    let envelopes = try datagrams.map { datagram in
+                        AddressedEnvelope(
+                            remoteAddress: try SocketAddress(ipAddress: datagram.remote.host, port: Int(datagram.remote.port)),
+                            data: ByteBuffer(bytes: datagram.payload)
+                        )
+                    }
+                    let writes = envelopes.map { channel.write($0) }
+                    channel.flush()
+                    try await EventLoopFuture.andAllSucceed(writes, on: channel.eventLoop).get()
+                    return .success(())
+                } catch {
+                    return .failure(.sendFailed(String(describing: error)))
+                }
+            }
+        },
         close: {
             Publisher<Void, Never> { continuation async throws(Never) in
                 channel.close(promise: nil)
