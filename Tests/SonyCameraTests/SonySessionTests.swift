@@ -119,3 +119,24 @@ extension PTPIPOperation {
         )
     }
 }
+
+@Suite struct SonyOverLinkTests {
+    @Test(.timeLimit(.minutes(1)))
+    func theSonyDriverRunsOverALink() async {
+        let storages: [UInt32] = [0x0001_0001]
+        let storageData = (try? PTPIPCodec.uint32ArrayEncoder.run(storages).get()) ?? []
+        let link = PTPLink(
+            peer: peer,
+            run: { operation, transactionID in
+                .just(PTPIPOperationResult(
+                    response: PTPIPOperationResponse(code: .ok, transactionID: transactionID),
+                    data: operation.code == .getStorageIDs ? storageData : []
+                ))
+            },
+            events: Publisher<PTPIPEvent, TCPError> { continuation in await continuation.suspendUntilCancelled() },
+            close: { .just(()) }
+        )
+        let received = await link.sony(commands: .just(.storages)).collect().firstResult()
+        #expect(received == .success([.connected(peer), .storages(storages)]))
+    }
+}

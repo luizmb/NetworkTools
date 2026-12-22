@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `PTPLink` (PTPIP): a PTP session over a transport that carries whole operations, and
+  `PTPIPDriver.session(over:commands:)` to run any driver over it, `.sony` included. The session is a pure
+  `PTPLinkMachine`: one operation at a time, transaction IDs assigned, every result and event fed to the driver.
+  Link failures surface as the existing `PTPIPError.connection`. (#89)
+- `PTPLink.imageCapture(_:)` (iOS, macOS): a camera through ImageCaptureCore, usually over USB. `OpenSession` and
+  `CloseSession` are answered locally, since ImageCaptureCore owns the session. (#89)
+- `PTPUSBContainer`: the USB container of PTP (command, response, event, and the data phase's payload). (#89)
+- `PTPLink.sony(commands:)` (SonyCamera): the Sony driver over a link. (#89)
+
 ## [1.0.0] - 2026-12-21
 
 ### Added
