@@ -256,6 +256,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `PTPDiagnostic.undecodable` and `.unencodable` carry `PTPCodecError`.
 
 ### Fixed
+- `PTPImageCaptureDiscovery.cameras()` no longer crashes on the iOS Simulator, where ImageCaptureCore can't be asked
+  for control of cameras: it finds none.
 - NetworkServer builds without Sendable warnings: the HTTP and WebSocket channel handlers reach their
   `ChannelHandlerContext` from other threads' closures through `NIOLoopBound`, which checks they are back on the
   channel's event loop.

@@ -101,7 +101,10 @@ final class CameraBrowser: NSObject, ICDeviceBrowserDelegate, @unchecked Sendabl
         self.report = report
         super.init()
         browser.delegate = self
-        #if os(iOS)
+        #if targetEnvironment(simulator)
+        // No cameras to find, and ImageCaptureCore there doesn't implement asking for control: the
+        // call below would raise "unrecognized selector".
+        #elseif os(iOS)
         // Weakly, through `self` (`Sendable`; `ICDeviceBrowser` isn't): the answer can come after the
         // subscription is cancelled, and a stopped browser must not start again.
         browser.requestControlAuthorization { [weak self] status in
