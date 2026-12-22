@@ -112,6 +112,14 @@ private func udpSocket(_ descriptor: Int32, world: UDPPosixWorld) -> UDPSocket {
                 return sent < 0 ? .failure(.sendFailed(message(Int32(truncatingIfNeeded: sent)))) : .success(())
             }
         },
+        sendAll: { datagrams in
+            .future { () async -> Result<Void, UDPError> in
+                let failed = datagrams.lazy
+                    .map { cudpposix_send(descriptor, $0.payload, $0.payload.count, $0.remote.host, $0.remote.port) }
+                    .first { $0 < 0 }
+                return failed.map { .failure(.sendFailed(message(Int32(truncatingIfNeeded: $0)))) } ?? .success(())
+            }
+        },
         close: {
             Publisher<Void, Never> { continuation async throws(Never) in
                 reads.stop()

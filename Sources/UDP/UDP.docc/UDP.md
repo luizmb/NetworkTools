@@ -21,7 +21,9 @@ transport.bind(binding) // Publisher<UDPSocket, UDPError>
 ```
 
 Binding is cold: nothing opens until the publisher is subscribed. A ``UDPSocket`` exposes its
-datagrams as a `receive` publisher, and `send` and `close` as publishers too.
+datagrams as a `receive` publisher, and `send` and `close` as publishers too. ``UDPSocket/sendAll``
+sends a batch in order with one flush, for bursts such as a paced audio stream; a socket built
+without one sends the batch a datagram at a time.
 ``UDPTransport/unavailable`` fails every bind, for platforms or tests without sockets.
 
 A received ``Datagram`` says when it arrived in ``Datagram/receivedAt``: a

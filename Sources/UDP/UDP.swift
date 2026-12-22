@@ -124,6 +124,10 @@ public struct UDPSocket: Sendable {
     public let receive: Publisher<Datagram, UDPError>
     /// Sends one datagram to its `remote` endpoint.
     public let send: @Sendable (Datagram) -> Publisher<Void, UDPError>
+    /// Sends datagrams in order as one batch: a backend writes them all and flushes once, so a
+    /// burst (a paced audio stream, say) costs one hop to the socket instead of one per datagram.
+    /// Fails with the first datagram that couldn't be sent; the ones before it were sent.
+    public let sendAll: @Sendable ([Datagram]) -> Publisher<Void, UDPError>
     /// Closes the socket.
     public let close: @Sendable () -> Publisher<Void, Never>
 
@@ -135,17 +139,29 @@ public struct UDPSocket: Sendable {
     ///   - localPort: The bound local port.
     ///   - receive: Inbound datagrams.
     ///   - send: Sends a datagram.
+    ///   - sendAll: Sends a batch of datagrams in order; by default, `send` for each in turn.
     ///   - close: Closes the socket.
     public init(
         localPort: UInt16,
         receive: Publisher<Datagram, UDPError>,
         send: @escaping @Sendable (Datagram) -> Publisher<Void, UDPError>,
+        sendAll: (@Sendable ([Datagram]) -> Publisher<Void, UDPError>)? = nil,
         close: @escaping @Sendable () -> Publisher<Void, Never>
     ) {
         self.localPort = localPort
         self.receive = receive
         self.send = send
+        self.sendAll = sendAll ?? { datagrams in UDPSocket.sequentially(datagrams, send) }
         self.close = close
+    }
+
+    /// Sends each datagram after the previous one, stopping at the first failure. Each `send` is
+    /// only called once the one before it succeeded.
+    static func sequentially(_ datagrams: [Datagram],
+                             _ send: @escaping @Sendable (Datagram) -> Publisher<Void, UDPError>) -> Publisher<Void, UDPError> {
+        datagrams.reversed().reduce(Publisher<Void, UDPError>.just(())) { rest, datagram in
+            Publisher<Void, UDPError>.just(()).flatMap { send(datagram) }.flatMap { _ in rest }
+        }
     }
 }
 
