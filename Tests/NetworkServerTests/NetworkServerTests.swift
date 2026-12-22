@@ -395,6 +395,59 @@ struct NIOServerTests {
         let (_, notFoundResp) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:\(port)/missing")!)
         #expect((notFoundResp as? HTTPURLResponse)?.statusCode == 404)
     }
+
+    @Test(.timeLimit(.minutes(1)))
+    func httpServerServe_listensOnTheBoundPortAndStopsWhenCancelled() async throws {
+        let router = Router<Void>.route(Route.get.path("hello").end) { _, _ in .html("served") }
+        let (listening, events) = AsyncStream<HTTPServerListening>.makeStream()
+        let subscription = HTTPServer.serve(port: 0, router: router)
+            .run(())
+            .sink(receiveCompletion: { _ in events.finish() }, receiveValue: { events.yield($0) })
+        var iterator = listening.makeAsyncIterator()
+        let bound = try #require(await iterator.next())
+        #expect(bound.host == "127.0.0.1")
+        #expect(bound.port > 0)
+
+        var request = try URLRequest(url: #require(URL(string: "http://127.0.0.1:\(bound.port)/hello")))
+        request.timeoutInterval = 5
+        let (data, response) = try await URLSession.shared.data(for: request)
+        #expect((response as? HTTPURLResponse)?.statusCode == 200)
+        #expect(String(data: data, encoding: .utf8) == "served")
+
+        subscription.cancel()
+        #expect(await refuses(request))
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func httpServerServe_failsWhenThePortCantBeBound() async {
+        let (ended, events) = AsyncStream<HTTPServerError?>.makeStream()
+        let subscription = HTTPServer.serve(port: 99_999, router: Router<Void>.empty)
+            .run(())
+            .sink(
+                receiveCompletion: { completion in
+                    if case let .failure(error) = completion { events.yield(error) } else { events.yield(nil) }
+                    events.finish()
+                },
+                receiveValue: { _ in }
+            )
+        var iterator = ended.makeAsyncIterator()
+        let error = await iterator.next()
+        #expect(error.flatMap { $0 }.map { if case .bindFailed = $0 { true } else { false } } == true)
+        subscription.cancel()
+    }
+
+    /// Whether the server stops answering within a few tries: closing the channel takes a moment.
+    private func refuses(_ request: URLRequest) async -> Bool {
+        for _ in 0 ..< 20 {
+            do {
+                _ = try await URLSession.shared.data(for: request)
+                try? await Task.sleep(for: .milliseconds(100))
+            } catch {
+                return true
+            }
+        }
+        return false
+    }
     #endif
 }
 #endif
