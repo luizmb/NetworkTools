@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `PTPImageCaptureDiscovery.cameras()` (PTPIP, iOS and macOS): the cameras ImageCaptureCore reaches, usually over USB,
+  as a lazy `Publisher` of `.found` / `.lost`. On iOS it asks for control of cameras first. (#94)
+- `PTPLink.imageCapture(opening:)`: opens a found camera's session and emits its link. The link's events fail with
+  `connectionLost` when the camera closes the session or is unplugged, so a driver session over it ends; closing the
+  link closes the camera's session. (#94)
 - `PTPLink` (PTPIP): a PTP session over a transport that carries whole operations, and
   `PTPIPDriver.session(over:commands:)` to run any driver over it, `.sony` included. The session is a pure
   `PTPLinkMachine`: one operation at a time, transaction IDs assigned, every result and event fed to the driver.

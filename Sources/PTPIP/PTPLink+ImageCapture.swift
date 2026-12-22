@@ -16,11 +16,19 @@ public extension PTPLink {
     /// while its events are subscribed. They never finish by themselves: watch the browser for the
     /// camera going away, and cancel the session then.
     static func imageCapture(_ camera: ICCameraDevice) -> PTPLink {
-        let device = CameraDevice(camera)
-        return PTPLink(
+        imageCapture(CameraDevice(camera), ending: nil, close: { .just(()) })
+    }
+
+    /// The link over an open camera; `ending`, when given, fails its events once the session is over.
+    internal static func imageCapture(
+        _ device: CameraDevice,
+        ending: SessionEnding?,
+        close: @escaping @Sendable () -> Publisher<Void, Never>
+    ) -> PTPLink {
+        PTPLink(
             peer: PTPIPPeer(
                 connectionNumber: 0,
-                identity: PTPIPIdentity(guid: UUID(uuid: UUID.zero), name: camera.name ?? "Camera"),
+                identity: PTPIPIdentity(guid: UUID(uuid: UUID.zero), name: device.camera.name ?? "Camera"),
                 protocolVersion: 0
             ),
             run: { operation, transactionID in
@@ -34,10 +42,12 @@ public extension PTPLink {
                         continuation.yield(event)
                     }
                 }
+                ending?.onEnd { continuation.fail($0) }
                 await continuation.suspendUntilCancelled()
+                ending?.stopListening()
                 device.camera.ptpEventHandler = { _ in }
             },
-            close: { .just(()) }
+            close: close
         )
     }
 }
