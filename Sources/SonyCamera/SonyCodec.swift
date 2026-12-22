@@ -120,10 +120,10 @@ enum SonyPropertyWire {
     /// first, kept with the units).
     static func value(_ type: UInt16) -> BinaryParser<[UInt8]> {
         switch type {
-        case 1, 2: .bytes(count: 1)
-        case 3, 4: .bytes(count: 2)
-        case 5, 6: .bytes(count: 4)
-        case 7, 8: .bytes(count: 8)
+        case 1 ... 2: .bytes(count: 1)
+        case 3 ... 4: .bytes(count: 2)
+        case 5 ... 6: .bytes(count: 4)
+        case 7 ... 8: .bytes(count: 8)
         case 0xFFFF: u8 >>- { units in BinaryParser<[UInt8]>.bytes(count: 2 * Int(units)).map { [units] + $0 } }
         default: BinaryParser<Int>.offset >>- { BinaryParser<[UInt8]>.fail(.malformedVariableLength(offset: $0)) }
         }
