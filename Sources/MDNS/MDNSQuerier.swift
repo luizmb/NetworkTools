@@ -169,7 +169,8 @@ public enum MDNSQuerier {
                 switch input {
                 case let .tick(now) where now < state.wakeAt:
                     MDNSQuerierState.lens.now.zoom(.put(now)) £> []
-                case .tick, .received:
+                case .tick,
+                     .received:
                     work(input, configuration) <* scheduleWake
                 }
             }
