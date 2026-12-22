@@ -41,6 +41,12 @@ public enum SonyDriverMachine {
     static func perform(_ command: SonyCommand) -> Step {
         Step { state in
             switch command {
+            case .startLiveView:
+                state.liveView = true
+                return [.emit(.liveViewStarted)]
+            case .stopLiveView:
+                state.liveView = false
+                return [.emit(.liveViewStopped)] + closeIfIdle(&state)
             case .liveViewFrame:
                 guard state.liveView, !state.framePending else { return [] }
                 state.framePending = true
@@ -67,12 +73,12 @@ public enum SonyDriverMachine {
         case let .objectInfo(handle): SonyOperations.objectInfo(handle)
         case let .download(handle): SonyOperations.object(handle)
         case let .thumbnail(handle): SonyOperations.thumbnail(handle)
-        case .startLiveView: SonyOperations.liveView(true)
-        case .stopLiveView: SonyOperations.liveView(false)
         case let .setProperty(property, value): SonyOperations.set(property, to: value)
         case let .run(operation): operation
         case .capture,
              .captureAndDownload,
+             .startLiveView,
+             .stopLiveView,
              .liveViewFrame: nil
         }
     }
@@ -89,6 +95,7 @@ public enum SonyDriverMachine {
         let reply = SonyReply(operation: operation, result: result)
         switch request {
         case .openSession: return openedSession(reply, &state)
+        case let .handshake(last): return handshake(reply, last: last, &state)
         case .closeSession: return [.finish]
         case let .shutterStep(last, download): return shutterStep(reply, last: last, download: download, &state)
         case let .capturedInfo(handle): return capturedInfo(reply, handle: handle, &state)
@@ -106,6 +113,19 @@ public enum SonyDriverMachine {
         guard reply.ok || reply.result.response.code == .sessionAlreadyOpen else {
             return [.emit(.failed(.run(reply.operation), reply.failure)), .finish]
         }
+        let last = SonyOperations.handshake.count - 1
+        return SonyOperations.handshake.enumerated().flatMap { index, operation in
+            queue(operation, as: .handshake(last: index == last), &state)
+        }
+    }
+
+    /// PC Remote opens once the handshake's last step answers; then the commands that waited run.
+    static func handshake(_ reply: SonyReply, last: Bool, _ state: inout SonyDriverState) -> Outputs {
+        guard reply.ok else {
+            state.requests.removeAll { if case .handshake = $0 { true } else { false } }
+            return [.emit(.failed(.run(reply.operation), reply.failure)), .finish]
+        }
+        guard last else { return [] }
         state.open = true
         let waiting = state.waiting
         state.waiting = []
@@ -136,8 +156,6 @@ public enum SonyDriverMachine {
     /// What live view's state learns from a command's answer.
     static func track(_ command: SonyCommand, ok: Bool, _ state: inout SonyDriverState) {
         switch command {
-        case .startLiveView: state.liveView = ok
-        case .stopLiveView: state.liveView = false
         case .liveViewFrame: state.framePending = false
         default: break
         }
@@ -152,7 +170,9 @@ public enum SonyDriverMachine {
     }
 
     static func deviceEvent(_ event: PTPIPEvent, _ state: inout SonyDriverState) -> Outputs {
-        guard event.code == .objectAdded, let handle = event.parameters.first else { return [.emit(.deviceEvent(event))] }
+        guard [PTPIPEventCode.objectAdded, SonyEventCode.objectAdded].contains(event.code), let handle = event.parameters.first else {
+            return [.emit(.deviceEvent(event))]
+        }
         guard state.awaitingCaptures > state.requests.count(where: \.isCapturedInfo) else {
             return [.emit(.objectAdded(handle: handle, info: nil))]
         }
@@ -163,8 +183,8 @@ public enum SonyDriverMachine {
     static func closeIfIdle(_ state: inout SonyDriverState) -> Outputs {
         guard state.open, state.commandsFinished, !state.closing, state.requests.isEmpty, state.awaitingCaptures == 0 else { return [] }
         state.closing = true
-        let stop = state.liveView ? queue(SonyOperations.liveView(false), as: .command(.stopLiveView), &state) : []
-        return stop + queue(SonyOperations.closeSession, as: .closeSession, &state)
+        state.liveView = false
+        return queue(SonyOperations.closeSession, as: .closeSession, &state)
     }
 }
 
@@ -200,8 +220,6 @@ struct SonyReply {
         switch command {
         case let .download(handle): whenOK(.downloaded(handle: handle, data: result.data))
         case let .thumbnail(handle): whenOK(.thumbnail(handle: handle, jpeg: result.data))
-        case .startLiveView: whenOK(.liveViewStarted)
-        case .stopLiveView: whenOK(.liveViewStopped)
         case let .setProperty(property, _): whenOK(.propertySet(property))
         case .run: .success(.completed(operation, result))
         default: whenOK(.captured)

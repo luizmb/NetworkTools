@@ -30,28 +30,37 @@ public enum SonyOperations {
         PTPIPOperation(code: .getThumb, parameters: [handle])
     }
 
-    /// Presses or releases a button.
-    public static func control(_ control: SonyControl) -> PTPIPOperation {
-        PTPIPOperation(code: SonyOperationCode.controlDevice, parameters: [UInt32(control.rawValue), 1])
+    /// The SDIO handshake that opens PC Remote, run right after `OpenSession`: connect phases 1 and 2,
+    /// the extended device info (version 200), then connect phase 3.
+    public static let handshake: [PTPIPOperation] = [
+        PTPIPOperation(code: SonyOperationCode.sdioConnect, parameters: [1, 0, 0]),
+        PTPIPOperation(code: SonyOperationCode.sdioConnect, parameters: [2, 0, 0]),
+        PTPIPOperation(code: SonyOperationCode.sdioGetExtDeviceInfo, parameters: [0xC8]),
+        PTPIPOperation(code: SonyOperationCode.sdioConnect, parameters: [3, 0, 0]),
+    ]
+
+    /// A control pressed (`down`) or released.
+    public static func control(_ control: SonyControl, down: Bool) -> PTPIPOperation {
+        PTPIPOperation(code: SonyOperationCode.controlDevice, parameters: [UInt32(control.rawValue)], dataOut: [down ? 2 : 1, 0])
     }
 
-    /// A full shutter release: half-press, full-press, full-release, half-release.
+    /// One photo: half-press, full-press, then release both.
     public static let shutter: [PTPIPOperation] = [
-        SonyControl.shutterHalfPress,
-        .shutterFullPress,
-        .shutterFullRelease,
-        .shutterHalfRelease,
-    ].map(control)
+        control(.shutterHalf, down: true),
+        control(.shutterFull, down: true),
+        control(.shutterFull, down: false),
+        control(.shutterHalf, down: false),
+    ]
 
-    /// Sets a device property to the bytes of its value.
+    /// One property's new value, little-endian in its own type's size. The camera applies it shortly
+    /// after answering.
     public static func set(_ property: SonyDeviceProperty, to value: [UInt8]) -> PTPIPOperation {
-        PTPIPOperation(code: .setDevicePropValue, parameters: [UInt32(property.rawValue)], dataOut: value)
+        PTPIPOperation(code: SonyOperationCode.setExtDevicePropValue, parameters: [UInt32(property.rawValue)], dataOut: value)
     }
 
-    /// Starts or stops the live-view stream.
-    public static func liveView(_ enabled: Bool) -> PTPIPOperation {
-        set(.liveViewStatus, to: SonyCodec.liveViewStatus(enabled))
-    }
+    /// Every property, decoded by ``SonyCodec/properties``.
+    public static let allProperties = PTPIPOperation(code: SonyOperationCode.getAllExtDevicePropInfo)
 
-    public static let liveViewFrame = PTPIPOperation(code: SonyOperationCode.getLiveViewFrame)
+    /// The current live-view frame, decoded by ``SonyCodec/liveViewJPEG``.
+    public static let liveViewFrame = object(sonyLiveViewObjectHandle)
 }

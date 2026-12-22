@@ -19,8 +19,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `HTTPServer.serve(host:port:router:webSockets:maximumWebSocketMessageSize:)` (NetworkServer): the server as a lazy,
   cancellable `Publisher<HTTPServerListening, HTTPServerError>`. Subscribing binds and emits the port actually bound,
   so port 0 works; cancelling stops the server. It blocks no thread, unlike `start`. (#88)
+- `SonyOperations.handshake` (SonyCamera): the SDIO connect handshake (0x9201 phases 1–3 and the extended device info,
+  0x9202), which the driver now runs right after `OpenSession`. Commands wait until it completes. (#92)
+- `SonyOperations.allProperties` (0x9209) and `SonyCodec.properties`, decoding every property into `SonyPropertyInfo`:
+  type, whether it is writable now, default and current values, and the allowed range or values. (#92)
+- `SonyEventCode` (`objectAdded` 0xC201, `propertyChanged` 0xC203), `sonyLiveViewObjectHandle`, and the property
+  codes an ILCE-7RM5 reports (`whiteBalance`, `fNumber`, `focusMode`, `exposureBias`, `shutterSpeed`, `iso`, …). (#92)
 
-## [1.0.0] - 2026-12-21
+### Changed
+- SonyCamera matches a real ILCE-7RM5 in PC Remote mode over USB (#92):
+  - setting a property is `SetExtDevicePropValue` (0x9205) with the bare value; the camera applies it shortly after.
+  - the shutter is `ControlDevice` (0x9207) on S1 (0xD2C1) and S2 (0xD2C2), down then up.
+  - a live-view frame is `GetObject` of 0xFFFFC002; `SonyCodec.liveViewJPEG` reads the JPEG's offset and size from
+    its header. `startLiveView`/`stopLiveView` no longer talk to the camera.
+  - a capture announced by Sony's object-added event (0xC201) is downloaded like the standard one.
+- `PTPLink.imageCapture`: an operation the camera doesn't know (no response container, no error) answers
+  `OperationNotSupported` instead of ending the session. (#92)
+
+### Deprecated
+- `SonyOperationCode.getSDIExtDeviceInfo`, `getDevicePropsDesc`, `getDevicePropsValue`, `setDevicePropsValue`,
+  `getLiveViewFrame`; `SonyDeviceProperty.liveViewStatus`, `apertureValue`, `exposureIndex`, `exposureMode`;
+  `SonyCodec.liveViewStatus`. They named the wrong codes; each points at its replacement. (#92)
+
+### Removed
+- `SonyControl`'s old button codes (0x0003–0x2001) and `SonyOperations.control(_:)`/`liveView(_:)`, which an a7R V
+  rejects. Use `SonyControl.shutterHalf`/`shutterFull` with `SonyOperations.control(_:down:)`. (#92)
 
 ### Added
 - Core: `BinaryCodec<A>` (FP's byte `Codec` with `ParseError<Int>`) with `byte`, `integer(_:)` in either byte order,

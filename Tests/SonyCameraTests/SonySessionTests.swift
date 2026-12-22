@@ -100,7 +100,7 @@ private actor FakeSonyCamera {
             )
             let response = PTPIPOperationResponse(code: .ok, transactionID: request.transactionID)
             sinks[channel].yield(dataPhase + wire(.operationResponse(response)))
-            if request == SonyOperations.control(.shutterHalfRelease).request(id: request.transactionID), let events = eventChannel {
+            if request == SonyOperations.shutter[3].request(id: request.transactionID), let events = eventChannel {
                 sinks[events].yield(wire(.event(PTPIPEvent(code: .objectAdded, transactionID: 0, parameters: [sonyCapturedObjectHandle]))))
             }
         default:

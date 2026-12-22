@@ -72,8 +72,12 @@ enum PTPImageCapture {
         }
     }
 
+    /// ImageCaptureCore answers an operation the camera doesn't know with no response at all and no
+    /// error: that reads as the camera's own `OperationNotSupported`, so the session goes on.
     static func result(dataIn: [UInt8], response: [UInt8], error: (any Error)?) -> Result<PTPIPOperationResult, TCPError> {
         switch (error, PTPUSBContainer.response.run(response)) {
+        case (.none, _) where response.isEmpty:
+            .success(PTPIPOperationResult(response: PTPIPOperationResponse(code: .operationNotSupported, transactionID: 0)))
         case let (.some(error), _):
             .failure(.connectionLost(error.localizedDescription))
         case let (.none, .failure(decoding)):
