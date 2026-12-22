@@ -101,6 +101,9 @@ public struct MDNSQuerierState: Sendable, Hashable {
     public internal(set) var interval: Duration
     /// The questions the latest query schedule was made for; a change restarts the schedule.
     public internal(set) var scheduledQuestions: [DNSQuestion]
+    /// The earliest time anything is due: the next query, a record's refresh point or its expiry.
+    /// A tick before it only moves the clock, so an idle querier costs almost nothing per tick.
+    public internal(set) var wakeAt: Duration
 }
 
 /// An event a querier reacts to.
@@ -139,7 +142,8 @@ public enum MDNSQuerier {
             now: start,
             nextQueryAt: start,
             interval: configuration.initialInterval,
-            scheduledQuestions: []
+            scheduledQuestions: [],
+            wakeAt: start
         )
         return MDNSQuerierState.lens.scheduledQuestions.set(empty, questions(empty))
     }
@@ -153,16 +157,52 @@ public enum MDNSQuerier {
 
     /// Reacts to one input: absorb it (advance the clock, purge, cache relevant records), restart
     /// the schedule if the questions changed, send the query if one is due, then ask again for
-    /// the cached records that reached a refresh point.
+    /// the cached records that reached a refresh point. A tick before ``MDNSQuerierState/wakeAt``
+    /// has nothing to do, so it only moves the clock and leaves the cache untouched.
     /// - Parameter configuration: The query timing.
     /// - Returns: For each input, the state transition, yielding the messages to multicast.
     public static func step(
         _ configuration: MDNSQuerierConfiguration
     ) -> @Sendable (MDNSQuerierInput) -> Stateful<MDNSQuerierState, [DNSMessage]> {
         { input in
-            (absorb(input) *> reschedule(configuration) *> sendDueQuery(configuration)) >>- { sent in
-                refreshDueRecords(alreadyAsked: sent.flatMap(\.questions)).map { sent + $0 }
+            Stateful<MDNSQuerierState, MDNSQuerierState>.get >>- { state in
+                switch input {
+                case let .tick(now) where now < state.wakeAt:
+                    MDNSQuerierState.lens.now.zoom(.put(now)) £> []
+                case .tick,
+                     .received:
+                    work(input, configuration) <* scheduleWake
+                }
             }
+        }
+    }
+
+    /// The full reaction to an input.
+    static func work(_ input: MDNSQuerierInput, _ configuration: MDNSQuerierConfiguration) -> Stateful<MDNSQuerierState, [DNSMessage]> {
+        (absorb(input) *> reschedule(configuration) *> sendDueQuery(configuration)) >>- { sent in
+            refreshDueRecords(alreadyAsked: sent.flatMap(\.questions)).map { sent + $0 }
+        }
+    }
+
+    /// Records when the querier next has something to do.
+    static let scheduleWake: Stateful<MDNSQuerierState, Void> = Stateful<MDNSQuerierState, MDNSQuerierState>.get >>- { state in
+        MDNSQuerierState.lens.wakeAt.zoom(.put(wakeAt(state)))
+    }
+
+    /// The earliest of the next query, the next refresh point of each cached record, and each
+    /// record's expiry.
+    /// - Parameter state: The querier state.
+    /// - Returns: When a tick next has work to do.
+    public static func wakeAt(_ state: MDNSQuerierState) -> Duration {
+        state.cache.reduce(state.nextQueryAt) { earliest, entry in
+            min(earliest, nextRefresh(entry) ?? entry.expiresAt, entry.expiresAt)
+        }
+    }
+
+    /// The entry's next refresh point not yet queried for, if any is left.
+    static func nextRefresh(_ entry: MDNSCacheEntry) -> Duration? {
+        refreshPoints.dropFirst(entry.refreshes).first.map { percent in
+            entry.receivedAt + .seconds(Int64(entry.record.ttl)) * percent / 100
         }
     }
 

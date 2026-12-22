@@ -17,7 +17,9 @@ Errors are ``DNSDecodingError`` and ``DNSEncodingError``.
 `(MDNSQuerierInput) -> Stateful<MDNSQuerierState, [DNSMessage]>`. Time arrives as an input, so the
 record cache, TTL expiry, goodbye packets, the cache-flush bit, query backoff (1 s doubling to
 ``MDNSQuerierConfiguration/maximumInterval``) and known-answer suppression are all tested without
-sockets or clocks.
+sockets or clocks. After each real step the querier records ``MDNSQuerierState/wakeAt``, the earliest
+next query, refresh point or expiry; a tick before it only moves the clock, so an idle session costs
+almost nothing per tick.
 
 **Session.** ``MDNS/browse(serviceType:configuration:)`` and
 ``MDNS/resolve(instance:timeout:configuration:)`` run the querier over the transport and clock of an

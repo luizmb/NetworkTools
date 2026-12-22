@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import MDNS
+import FP
+@testable import MDNS
 import Testing
 
 let configuration = MDNSQuerierConfiguration(initialInterval: .seconds(1), maximumInterval: .seconds(4))
@@ -230,5 +231,47 @@ func response(_ records: [DNSResourceRecord]) -> DNSMessage {
         let result = run(.resolve(instance: airplay.prepending("Kitchen")), [.received(homePod, at: .zero)])
         #expect(result.state.cache.allSatisfy { $0.record.type == .ptr })
         #expect(MDNSQuerier.services(result.state).isEmpty)
+    }
+}
+
+@Suite struct MDNSIdleTickTests {
+    /// A browse that has the HomePod cached and has backed off past its first few queries.
+    var settled: MDNSQuerierState {
+        run(.browse(serviceType: airplay), [.tick(at: .zero), .received(homePod, at: .milliseconds(100)), .tick(at: .seconds(1))]).state
+    }
+
+    @Test func wakeAtIsTheEarliestDeadline() {
+        let state = settled
+        let refreshes = state.cache.compactMap { MDNSQuerier.nextRefresh($0) }
+        #expect(state.wakeAt == ([state.nextQueryAt] + refreshes + state.cache.map(\.expiresAt)).min())
+        #expect(state.wakeAt > .seconds(1))
+    }
+
+    @Test func ticksBeforeWakeAtOnlyMoveTheClock() {
+        let state = settled
+        let early = state.wakeAt - .milliseconds(250)
+        let (sent, next) = MDNSQuerier.step(configuration)(.tick(at: early)).run(state)
+        #expect(sent.isEmpty)
+        #expect(next.now == early)
+        #expect(next.cache == state.cache)
+        #expect(next.wakeAt == state.wakeAt)
+        #expect(MDNSQuerierState.lens.now.set(next, state.now) == state)
+    }
+
+    @Test func idleTicksDoNotChangeWhatIsSentOrKnown() {
+        // The same ticks every 250 ms, with and without the early returns, must agree: compare
+        // against the full reaction run on every tick.
+        let ticks = stride(from: 2_000, through: 120_000, by: 250).map { MDNSQuerierInput.tick(at: .milliseconds($0)) }
+        let fast = ticks.reduce((state: settled, sent: [DNSMessage]())) { acc, input in
+            let (sent, state) = MDNSQuerier.step(configuration)(input).run(acc.state)
+            return (state, acc.sent + sent)
+        }
+        let full = ticks.reduce((state: settled, sent: [DNSMessage]())) { acc, input in
+            let (sent, state) = (MDNSQuerier.work(input, configuration) <* MDNSQuerier.scheduleWake).run(acc.state)
+            return (state, acc.sent + sent)
+        }
+        #expect(fast.sent == full.sent)
+        #expect(fast.state.cache.map(\.record) == full.state.cache.map(\.record))
+        #expect(MDNSQuerier.services(fast.state) == MDNSQuerier.services(full.state))
     }
 }

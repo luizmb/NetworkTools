@@ -107,10 +107,23 @@ public enum MDNS {
         configuration: MDNSQuerierConfiguration
     ) -> Reader<MDNSWorld, Publisher<Either<MDNSDiagnostic, [MDNSServiceInstance]>, MDNSError>> {
         session(.browse(serviceType: serviceType), configuration: configuration).map { events in
-            ReactiveConcurrencyTransformers.PublisherTEither(events)
+            ReactiveConcurrencyTransformers.PublisherTEither(events.removeDuplicates(by: sameCache))
                 .map(MDNSQuerier.services)
                 .rawValue
                 .removeDuplicates { previous, next in previous.right != nil && previous == next }
+        }
+    }
+
+    /// Whether two querier states hold the same cache. Instances depend on the cache only, and an
+    /// idle tick leaves it untouched (the very same buffer), so this skips rebuilding and comparing
+    /// the instances for it. Diagnostics are never equal.
+    private static func sameCache(
+        _ previous: Either<MDNSDiagnostic, MDNSQuerierState>,
+        _ next: Either<MDNSDiagnostic, MDNSQuerierState>
+    ) -> Bool {
+        switch (previous.right, next.right) {
+        case let (previous?, next?): previous.cache == next.cache
+        default: false
         }
     }
 
