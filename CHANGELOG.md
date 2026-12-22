@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `PTPLink` (PTPIP): a PTP session over a transport that carries whole operations, and
+  `PTPIPDriver.session(over:commands:)` to run any driver over it, `.sony` included. The session is a pure
+  `PTPLinkMachine`: one operation at a time, transaction IDs assigned, every result and event fed to the driver.
+  Link failures surface as the existing `PTPIPError.connection`. (#89)
+- `PTPLink.imageCapture(_:)` (iOS, macOS): a camera through ImageCaptureCore, usually over USB. `OpenSession` and
+  `CloseSession` are answered locally, since ImageCaptureCore owns the session. (#89)
+- `PTPUSBContainer`: the USB container of PTP (command, response, event, and the data phase's payload). (#89)
+- `PTPLink.sony(commands:)` (SonyCamera): the Sony driver over a link. (#89)
 - `HTTPServer.serve(host:port:router:webSockets:maximumWebSocketMessageSize:)` (NetworkServer): the server as a lazy,
   cancellable `Publisher<HTTPServerListening, HTTPServerError>`. Subscribing binds and emits the port actually bound,
   so port 0 works; cancelling stops the server. It blocks no thread, unlike `start`. (#88)

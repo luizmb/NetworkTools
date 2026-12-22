@@ -124,6 +124,14 @@ public extension PTPIP<SonyEvent, PTPIPError> {
     }
 }
 
+public extension PTPLink {
+    /// A Sony camera session over this link (USB through ImageCaptureCore, say), fed by `commands`:
+    /// the same driver as ``PTPIP/session(to:identity:commands:)`` over PTP/IP.
+    func sony(commands: Publisher<SonyCommand, Never>) -> Publisher<SonyEvent, PTPIPError> {
+        PTPIPDriver.sony.session(over: self, commands: commands)
+    }
+}
+
 public extension SonyCommand {
     /// A `liveViewFrame` command every `interval` on `clock`: merge into a session's commands to stream.
     static func liveViewTicks<C: Clock & Sendable>(every interval: C.Instant.Duration, clock: C) -> Publisher<SonyCommand, Never> {
