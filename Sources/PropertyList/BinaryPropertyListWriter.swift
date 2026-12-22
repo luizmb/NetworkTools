@@ -87,8 +87,10 @@ enum BinaryPropertyListWriter {
         1 + children(value).map(objectCount).reduce(0, +)
     }
 
+    /// Compared as `UInt64`, so it compiles and holds where `Int` is 32 bits.
     static func byteWidth(_ value: Int) -> Int {
-        value <= 0xFF ? 1 : value <= 0xFFFF ? 2 : value <= 0xFFFF_FFFF ? 4 : 8
+        let wide = UInt64(clamping: value)
+        return wide <= 0xFF ? 1 : wide <= 0xFFFF ? 2 : wide <= 0xFFFF_FFFF ? 4 : 8
     }
 
     // MARK: Document
@@ -141,9 +143,10 @@ enum BinaryPropertyListWriter {
 
     static let integer: Encoder<Int64> = select { value in
         switch value {
-        case 0...0xFF: constant([0x10]) <> unsigned(size: 1).contramap(Int.init)
-        case 0...0xFFFF: constant([0x11]) <> unsigned(size: 2).contramap(Int.init)
-        case 0...0xFFFF_FFFF: constant([0x12]) <> unsigned(size: 4).contramap(Int.init)
+        // Straight from `Int64`: through `Int`, a value over `Int32.max` traps on 32-bit targets.
+        case 0...0xFF: constant([0x10]) <> Encoder<UInt8>.integer(.big).contramap(UInt8.init(truncatingIfNeeded:))
+        case 0...0xFFFF: constant([0x11]) <> Encoder<UInt16>.integer(.big).contramap(UInt16.init(truncatingIfNeeded:))
+        case 0...0xFFFF_FFFF: constant([0x12]) <> Encoder<UInt32>.integer(.big).contramap(UInt32.init(truncatingIfNeeded:))
         default: constant([0x13]) <> Encoder<UInt64>.integer(.big).contramap(UInt64.init(bitPattern:))
         }
     }

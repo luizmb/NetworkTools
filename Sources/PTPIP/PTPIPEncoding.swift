@@ -96,7 +96,8 @@ public enum PTPIPWriter {
     public static let packet = PTPIPEncoder<PTPIPPacket> { packet in
         payload.run(packet).flatMap { body in
             let length = 8 + body.count
-            return length > Int(UInt32.max)
+            // `Int(UInt32.max)` traps where `Int` is 32 bits.
+            return UInt64(length) > UInt64(UInt32.max)
                 ? .failure(.packetTooLong(length))
                 : (uint32.contramap { _ in UInt32(length) } <> uint32.contramap(\.rawValue)).run(packet.type).map { $0 + body }
         }
