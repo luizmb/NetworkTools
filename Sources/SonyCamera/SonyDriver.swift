@@ -78,6 +78,8 @@ public enum SonyCameraError: Error, Sendable, Hashable {
 /// operation at a time, so results arrive in the order operations were queued.
 public enum SonyRequest: Sendable, Hashable {
     case openSession
+    /// A step of the SDIO handshake; commands wait until the last one.
+    case handshake(last: Bool)
     case closeSession
     case command(SonyCommand)
     case shutterStep(last: Bool, download: Bool)
