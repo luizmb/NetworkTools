@@ -62,6 +62,19 @@ private func file(_ objects: [[UInt8]], top: UInt8 = 0) -> [UInt8] {
         #expect(BinaryPropertyListCodec.decoder.run(bytes) == .success(value))
     }
 
+    /// Each width's largest value, written with its own marker. On 32-bit targets the 4-byte one
+    /// used to trap, going through `Int`.
+    @Test(arguments: [
+        (Int64(0xFF), [UInt8]([0x10, 0xFF])),
+        (Int64(0xFFFF), [0x11, 0xFF, 0xFF]),
+        (Int64(0xFFFF_FFFF), [0x12, 0xFF, 0xFF, 0xFF, 0xFF]),
+    ])
+    func integersUseTheNarrowestWidth(value: Int64, object: [UInt8]) {
+        let bytes = BinaryPropertyListCodec.encoder.run(.integer(value)).get()
+        #expect(Array(bytes.dropFirst(8).prefix(object.count)) == object)
+        #expect(roundTrip(.integer(value)) == .success(.integer(value)))
+    }
+
     @Test func readsSinglePrecisionReals() {
         #expect(BinaryPropertyListCodec.decoder.run(file([[0x22, 0x3F, 0xC0, 0x00, 0x00]])) == .success(.real(1.5)))
     }
