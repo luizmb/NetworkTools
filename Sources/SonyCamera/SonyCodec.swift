@@ -89,7 +89,37 @@ enum SonyPropertyWire {
     static let u16: BinaryParser<UInt16> = .integer(.little)
     static let u64: BinaryParser<UInt64> = .integer(.little)
 
-    static let all: BinaryParser<[SonyPropertyInfo]> = u64 >>- { count in ByteParsers.count(Int(count), property) }
+    /// The fewest bytes one property takes: code, type, access, enabled, two one-byte values, the form flag.
+    static let smallestProperty = 9
+
+    static let all: BinaryParser<[SonyPropertyInfo]> = u64 >>- { count in counted(count, atLeast: smallestProperty, property) }
+
+    /// `count` elements of at least `bytesEach` bytes each. A count the remaining input can't hold fails
+    /// before anything is built, so a corrupt or hostile count can neither trap nor exhaust memory.
+    static func counted<A: Sendable>(_ count: UInt64, atLeast bytesEach: Int, _ element: BinaryParser<A>) -> BinaryParser<[A]> {
+        BinaryParser<Int>.remaining >>- { remaining in
+            count <= UInt64(remaining / bytesEach)
+                ? ByteParsers.count(Int(count), element)
+                : BinaryParser<Int>.offset >>- { offset in
+                    .fail(.unexpectedEnd(needed: needed(count, bytesEach), offset: offset))
+                }
+        }
+    }
+
+    static func needed(_ count: UInt64, _ bytesEach: Int) -> Int {
+        let product = Int(clamping: count).multipliedReportingOverflow(by: bytesEach)
+        return product.overflow ? Int.max : product.partialValue
+    }
+
+    /// The fewest bytes one value of a type takes; a string is at least its one-byte count.
+    static func width(_ type: UInt16) -> Int {
+        switch type {
+        case 3 ... 4: 2
+        case 5 ... 6: 4
+        case 7 ... 8: 8
+        default: 1
+        }
+    }
 
     static let property: BinaryParser<SonyPropertyInfo> = u16 >>- { code in
         u16 >>- { type in
@@ -134,7 +164,7 @@ enum SonyPropertyWire {
         u8 >>- { flag in
             switch flag {
             case 1: BinaryParser.pure(curry(range)) <*> value(type) <*> value(type) <*> value(type)
-            case 2: u16 >>- { count in ByteParsers.count(Int(count), value(type)).map(SonyPropertyInfo.Form.enumeration) }
+            case 2: u16 >>- { count in counted(UInt64(count), atLeast: width(type), value(type)).map(SonyPropertyInfo.Form.enumeration) }
             default: .pure(SonyPropertyInfo.Form.none)
             }
         }

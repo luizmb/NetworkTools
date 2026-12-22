@@ -187,7 +187,20 @@ func events(_ outputs: [PTPIPDriverOutput<SonyEvent>]) -> [SonyEvent] {
 
     @Test func aTruncatedPropertyListFailsToDecode() {
         let truncated: [UInt8] = [1, 0, 0, 0, 0, 0, 0, 0, 0x05, 0x50, 4, 0]
-        #expect(SonyCodec.properties.run(truncated) == .failure(.decoding(.binary(.unexpectedEnd(needed: 1, offset: 12)))))
+        #expect(SonyCodec.properties.run(truncated) == .failure(.decoding(.binary(.unexpectedEnd(needed: 9, offset: 8)))))
+    }
+
+    @Test func aPropertyCountTheBytesCantHoldFailsWithoutBuildingAnything() {
+        let huge: [UInt8] = Array(repeating: 0xFF, count: 8) + [0x05, 0x50, 4, 0]
+        #expect(SonyCodec.properties.run(huge) == .failure(.decoding(.binary(.unexpectedEnd(needed: .max, offset: 8)))))
+        let tooMany: [UInt8] = [2, 0, 0, 0, 0, 0, 0, 0] + Array(repeating: 0, count: 17)
+        #expect(SonyCodec.properties.run(tooMany) == .failure(.decoding(.binary(.unexpectedEnd(needed: 18, offset: 8)))))
+    }
+
+    @Test func anAllowedValueCountTheBytesCantHoldFails() {
+        // One u16 property whose enumeration claims 0xFFFF values with only one left.
+        let bytes: [UInt8] = [1, 0, 0, 0, 0, 0, 0, 0, 0x05, 0x50, 4, 0, 1, 1, 0, 0, 0, 0, 2, 0xFF, 0xFF, 0x04, 0x00]
+        #expect(SonyCodec.properties.run(bytes) == .failure(.decoding(.binary(.unexpectedEnd(needed: 0x1FFFE, offset: 21)))))
     }
 
     @Test func liveViewIsGetObjectOfTheLiveViewHandle() {

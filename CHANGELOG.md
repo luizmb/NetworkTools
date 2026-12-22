@@ -36,12 +36,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `PTPLink.imageCapture`: an operation the camera doesn't know (no response container, no error) answers
   `OperationNotSupported` instead of ending the session. (#92)
 
+- Raw values that were wrong for the camera now carry the codes it reports (#92):
+  - `SonyDeviceProperty.whiteBalance` 0xD220 → 0x5005, `shutterSpeed` 0xD21F → 0xD20D, `focusMode` 0xD253 → 0x500A,
+    `meteringMode` 0xD255 → 0x500B, `flashMode` 0xD258 → 0x500C, `driveMode` 0xD25A → 0x5013.
+  - `SonyOperationCode.controlDevice` 0x920F → 0x9207.
+  - The deprecated aliases point at their replacements' codes: `setDevicePropsValue` 0x920A → 0x9205,
+    `apertureValue` 0xD21E → 0x5007, `exposureIndex` 0xD21D → 0xD21E, `exposureMode` 0xD259 → 0x500E.
+  Code that stored or compared the old raw values gets the new ones.
+
 ### Deprecated
 - `SonyOperationCode.getSDIExtDeviceInfo`, `getDevicePropsDesc`, `getDevicePropsValue`, `setDevicePropsValue`,
   `getLiveViewFrame`; `SonyDeviceProperty.liveViewStatus`, `apertureValue`, `exposureIndex`, `exposureMode`;
   `SonyCodec.liveViewStatus`. They named the wrong codes; each points at its replacement. (#92)
 
 ### Removed
+- `SonyDeviceProperty.captureReadyState` (0xD209), `focusFound` (0xD21C), `lensMount` (0xD24B) and `aspectRatio`
+  (0xD25C): an ILCE-7RM5 doesn't report them. `SonyDeviceProperty(rawValue:)` still reaches any code. (#92)
 - `SonyControl`'s old button codes (0x0003–0x2001) and `SonyOperations.control(_:)`/`liveView(_:)`, which an a7R V
   rejects. Use `SonyControl.shutterHalf`/`shutterFull` with `SonyOperations.control(_:down:)`. (#92)
 
