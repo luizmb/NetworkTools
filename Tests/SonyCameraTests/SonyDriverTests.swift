@@ -177,7 +177,11 @@ func events(_ outputs: [PTPIPDriverOutput<SonyEvent>]) -> [SonyEvent] {
         #expect(decoded.map { $0.map(\.writable) } == .success([true, false]))
         #expect(decoded.map { $0.map(\.currentValue) } == .success([0x8012, 0x0001_04E2]))
         #expect(decoded.map { $0.first?.form } == .success(.enumeration([[0x04, 0x00], [0x12, 0x80]])))
-        let shutterRange = SonyPropertyInfo.Form.range(minimum: [0x40, 0x1F, 0x01, 0x00], maximum: [0x01, 0x00, 0x1E, 0x00], step: [1, 0, 0, 0])
+        let shutterRange = SonyPropertyInfo.Form.range(
+            minimum: [0x40, 0x1F, 0x01, 0x00],
+            maximum: [0x01, 0x00, 0x1E, 0x00],
+            step: [1, 0, 0, 0]
+        )
         #expect(decoded.map { $0.last?.form } == .success(shutterRange))
     }
 
