@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `CloseSession` are answered locally, since ImageCaptureCore owns the session. (#89)
 - `PTPUSBContainer`: the USB container of PTP (command, response, event, and the data phase's payload). (#89)
 - `PTPLink.sony(commands:)` (SonyCamera): the Sony driver over a link. (#89)
+- `HTTPServer.serve(host:port:router:webSockets:maximumWebSocketMessageSize:)` (NetworkServer): the server as a lazy,
+  cancellable `Publisher<HTTPServerListening, HTTPServerError>`. Subscribing binds and emits the port actually bound,
+  so port 0 works; cancelling stops the server. It blocks no thread, unlike `start`. (#88)
 
 ## [1.0.0] - 2026-12-21
 
