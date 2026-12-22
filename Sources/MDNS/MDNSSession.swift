@@ -107,7 +107,11 @@ public enum MDNS {
         configuration: MDNSQuerierConfiguration
     ) -> Reader<MDNSWorld, Publisher<Either<MDNSDiagnostic, [MDNSServiceInstance]>, MDNSError>> {
         session(.browse(serviceType: serviceType), configuration: configuration).map { events in
-            ReactiveConcurrencyTransformers.PublisherTEither(events)
+            // Instances depend on the cache only: an idle tick leaves it untouched (often the very
+            // same buffer), so skip rebuilding and comparing the instances for it.
+            ReactiveConcurrencyTransformers.PublisherTEither(events.removeDuplicates { previous, next in
+                previous.right.map(\.cache) == next.right.map(\.cache) && previous.right != nil && next.right != nil
+            })
                 .map(MDNSQuerier.services)
                 .rawValue
                 .removeDuplicates { previous, next in previous.right != nil && previous == next }
