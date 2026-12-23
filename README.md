@@ -352,7 +352,7 @@ Shared building blocks used by the other packages: the codec layer. (The `Loadin
 
 ### `Convert`, `DataDecoder` and `DataEncoder`
 
-`Convert<Input, Output, Failure>` is FP's alias for `ReaderTResult<Input, Failure, Output>`: a fallible conversion `(Input) -> Result<Output, Failure>` as a first-class value, with everything FP defines for the transformer (functor, applicative, monad, `contramap`). Core pins it for the common codecs:
+`Convert<Input, Output, Failure>` is FP's alias for `ReaderTResult<Input, Failure, Output>`: a fallible conversion `(Input) -> Result<Output, Failure>` as a first-class value, with everything FP defines for the transformer (functor, applicative, monad, `contramap`, and end-to-end composition with `>>>`). The common codecs have aliases (the first two from FP, the last from NetworkServer):
 
 ```swift
 // Data -> Result<D, DecodingError>
@@ -376,7 +376,7 @@ albumEncoder.run(myAlbum)     // Result<Data, EncodingError>
 let stringDecoder: Convert<String, User, DecodingError> = userDecoder.contramap { Data($0.utf8) }
 ```
 
-`DataDecoderFactory` / `DataEncoderFactory` are protocols satisfied by `JSONDecoder` / `JSONEncoder` (and any custom codec), so the codec is injected as a dependency rather than constructed inline.
+`DataDecoderFactory` / `DataEncoderFactory` are FP protocols that `JSONDecoder` / `JSONEncoder` satisfy (and any custom codec), so the codec is injected as a dependency rather than constructed inline.
 
 > Decoding values flowing through a `Publisher` lives with the client that produces them: see NetworkClient's `Publisher.validateStatusCode()` / `.decode(using:)`.
 

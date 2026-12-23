@@ -60,7 +60,7 @@ let package = Package(
         .library(name: "MQTTWebSocket", targets: ["MQTTWebSocket"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/luizmb/FP.git", from: "4.0.0"),
+        .package(url: "https://github.com/luizmb/FP.git", from: "4.1.0"),
         .package(url: "https://github.com/luizmb/ReactiveConcurrency.git", from: "3.0.0"),
         .package(url: "https://github.com/luizmb/Hourglass.git", from: "1.1.0"),
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.65.0"),

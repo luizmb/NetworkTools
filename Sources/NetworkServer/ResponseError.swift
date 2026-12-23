@@ -37,7 +37,7 @@ public extension ResponseError {
 // MARK: - Encoded errors
 
 public extension ResponseError {
-    static func json<T: Encodable>(
+    static func json<T: Encodable & SendableMetatype>(
         _ value: T,
         encoder: DataEncoderFactory,
         status: HTTPResponseStatus = .internalServerError
