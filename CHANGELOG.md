@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-23
+
 ### Added
 - `PTPImageCaptureDiscovery.cameras()` (PTPIP, iOS and macOS): the cameras ImageCaptureCore reaches, usually over USB,
   as a lazy `Publisher` of `.found` / `.lost`. On iOS it asks for control of cameras first. (#94)
@@ -30,37 +32,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   type, whether it is writable now, default and current values, and the allowed range or values. (#92)
 - `SonyEventCode` (`objectAdded` 0xC201, `propertyChanged` 0xC203), `sonyLiveViewObjectHandle`, and the property
   codes an ILCE-7RM5 reports (`whiteBalance`, `fNumber`, `focusMode`, `exposureBias`, `shutterSpeed`, `iso`, …). (#92)
-
-### Changed
-- SonyCamera matches a real ILCE-7RM5 in PC Remote mode over USB (#92):
-  - setting a property is `SetExtDevicePropValue` (0x9205) with the bare value; the camera applies it shortly after.
-  - the shutter is `ControlDevice` (0x9207) on S1 (0xD2C1) and S2 (0xD2C2), down then up.
-  - a live-view frame is `GetObject` of 0xFFFFC002; `SonyCodec.liveViewJPEG` reads the JPEG's offset and size from
-    its header. `startLiveView`/`stopLiveView` no longer talk to the camera.
-  - a capture announced by Sony's object-added event (0xC201) is downloaded like the standard one.
-- `PTPLink.imageCapture`: an operation the camera doesn't know (no response container, no error) answers
-  `OperationNotSupported` instead of ending the session. (#92)
-
-- Raw values that were wrong for the camera now carry the codes it reports (#92):
-  - `SonyDeviceProperty.whiteBalance` 0xD220 → 0x5005, `shutterSpeed` 0xD21F → 0xD20D, `focusMode` 0xD253 → 0x500A,
-    `meteringMode` 0xD255 → 0x500B, `flashMode` 0xD258 → 0x500C, `driveMode` 0xD25A → 0x5013.
-  - `SonyOperationCode.controlDevice` 0x920F → 0x9207.
-  - The deprecated aliases point at their replacements' codes: `setDevicePropsValue` 0x920A → 0x9205,
-    `apertureValue` 0xD21E → 0x5007, `exposureIndex` 0xD21D → 0xD21E, `exposureMode` 0xD259 → 0x500E.
-  Code that stored or compared the old raw values gets the new ones.
-
-### Deprecated
-- `SonyOperationCode.getSDIExtDeviceInfo`, `getDevicePropsDesc`, `getDevicePropsValue`, `setDevicePropsValue`,
-  `getLiveViewFrame`; `SonyDeviceProperty.liveViewStatus`, `apertureValue`, `exposureIndex`, `exposureMode`;
-  `SonyCodec.liveViewStatus`. They named the wrong codes; each points at its replacement. (#92)
-
-### Removed
-- `SonyDeviceProperty.captureReadyState` (0xD209), `focusFound` (0xD21C), `lensMount` (0xD24B) and `aspectRatio`
-  (0xD25C): an ILCE-7RM5 doesn't report them. `SonyDeviceProperty(rawValue:)` still reaches any code. (#92)
-- `SonyControl`'s old button codes (0x0003–0x2001) and `SonyOperations.control(_:)`/`liveView(_:)`, which an a7R V
-  rejects. Use `SonyControl.shutterHalf`/`shutterFull` with `SonyOperations.control(_:down:)`. (#92)
-
-### Added
 - Core: `BinaryCodec<A>` (FP's byte `Codec` with `ParseError<Int>`) with `byte`, `integer(_:)` in either byte order,
   `bytes(count:)` and `remaining`; `TextCodec<A>` with `integer(radix:)` and finite `decimal` number syntax. One
   description parses and prints.
@@ -178,6 +149,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   directions.
 
 ### Changed
+- SonyCamera matches a real ILCE-7RM5 in PC Remote mode over USB (#92):
+  - setting a property is `SetExtDevicePropValue` (0x9205) with the bare value; the camera applies it shortly after.
+  - the shutter is `ControlDevice` (0x9207) on S1 (0xD2C1) and S2 (0xD2C2), down then up.
+  - a live-view frame is `GetObject` of 0xFFFFC002; `SonyCodec.liveViewJPEG` reads the JPEG's offset and size from
+    its header. `startLiveView`/`stopLiveView` no longer talk to the camera.
+  - a capture announced by Sony's object-added event (0xC201) is downloaded like the standard one.
+- `PTPLink.imageCapture`: an operation the camera doesn't know (no response container, no error) answers
+  `OperationNotSupported` instead of ending the session. (#92)
+- Raw values that were wrong for the camera now carry the codes it reports (#92):
+  - `SonyDeviceProperty.whiteBalance` 0xD220 → 0x5005, `shutterSpeed` 0xD21F → 0xD20D, `focusMode` 0xD253 → 0x500A,
+    `meteringMode` 0xD255 → 0x500B, `flashMode` 0xD258 → 0x500C, `driveMode` 0xD25A → 0x5013.
+  - `SonyOperationCode.controlDevice` 0x920F → 0x9207.
+  - The deprecated aliases point at their replacements' codes: `setDevicePropsValue` 0x920A → 0x9205,
+    `apertureValue` 0xD21E → 0x5007, `exposureIndex` 0xD21D → 0xD21E, `exposureMode` 0xD259 → 0x500E.
+  Code that stored or compared the old raw values gets the new ones.
 - **Breaking:** TLV8 is described once as a `BinaryCodec` (`TLV8Codec.codec`). `TLV8DecodingError` is now `TLV8Error`
   (`.malformed(ParseError<Int>)`), and `TLV8Codec.encoder` fails with it instead of `Never`.
 - **Breaking:** NetworkServer's routing DSL is replaced by `HTTPRouting` routes. `get`, `post`, `put`, `patch`,
@@ -254,6 +240,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `PTPCodecError.malformed(ParseError<Int>)`, which names what was expected and where. `PTPDecodingError`,
   `PTPEncodingError`, `PTPWire`, `PTPWriter`, `PTPParser`, `PTPEncoder`, `Nibbles` and `TimestampFields` are gone;
   `PTPDiagnostic.undecodable` and `.unencodable` carry `PTPCodecError`.
+
+### Deprecated
+- `SonyOperationCode.getSDIExtDeviceInfo`, `getDevicePropsDesc`, `getDevicePropsValue`, `setDevicePropsValue`,
+  `getLiveViewFrame`; `SonyDeviceProperty.liveViewStatus`, `apertureValue`, `exposureIndex`, `exposureMode`;
+  `SonyCodec.liveViewStatus`. They named the wrong codes; each points at its replacement. (#92)
+
+### Removed
+- `SonyDeviceProperty.captureReadyState` (0xD209), `focusFound` (0xD21C), `lensMount` (0xD24B) and `aspectRatio`
+  (0xD25C): an ILCE-7RM5 doesn't report them. `SonyDeviceProperty(rawValue:)` still reaches any code. (#92)
+- `SonyControl`'s old button codes (0x0003–0x2001) and `SonyOperations.control(_:)`/`liveView(_:)`, which an a7R V
+  rejects. Use `SonyControl.shutterHalf`/`shutterFull` with `SonyOperations.control(_:down:)`. (#92)
 
 ### Fixed
 - `PTPImageCaptureDiscovery.cameras()` no longer crashes on the iOS Simulator, where ImageCaptureCore can't be asked
@@ -390,7 +387,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial release.
 
-[Unreleased]: https://github.com/luizmb/NetworkTools/compare/v1.0.0...main
+[Unreleased]: https://github.com/luizmb/NetworkTools/compare/v0.11.0...main
+[0.11.0]: https://github.com/luizmb/NetworkTools/compare/v1.0.0...v0.11.0
 [1.0.0]: https://github.com/luizmb/NetworkTools/compare/v0.10.0...v1.0.0
 [0.10.0]: https://github.com/luizmb/NetworkTools/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/luizmb/NetworkTools/compare/v0.8.0...v0.9.0
