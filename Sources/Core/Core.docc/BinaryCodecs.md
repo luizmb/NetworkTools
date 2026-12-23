@@ -39,9 +39,9 @@ let byte: ByteParser<UInt8, MQTTDecodingError> = BinaryParser<UInt8>.byte.embed(
 `ByteEncoder<A, E>` is FP's `Convert` (a `ReaderTResult`) with `[UInt8]` output. Because `[UInt8]` is
 a `Monoid`, so is the encoder: `lhs <> rhs` runs both on the same input and
 concatenates the bytes. A record encoder is the `<>` of its field encoders, each `contramap`-ped
-onto its field. Encoders lift into a larger error type with `embed(_:)`, the same way, and
-`Core` adds arrow composition (`>>>`, `<<<`, `andThen`) and `guarded(_:)`, a validation in front of
-an encoder.
+onto its field. Encoders lift into a larger error type with `embed(_:)`, the same way, and compose
+end to end with `>>>`, `<<<` or `andThen`. `Core` adds `guarded(_:)`, a validation in front of an
+encoder.
 
 ```swift
 typealias Enc<A> = ByteEncoder<A, BinaryEncodeError>
