@@ -26,7 +26,6 @@ targets:
   - PropertyList
   - PTP
   - PTPIP
-  - SonyCamera
   - WebSocketClient
   - WebSocketClientNIO
   - Multipeer
@@ -55,7 +54,6 @@ targets:
   - PropertyListTests
   - PTPTests
   - PTPIPTests
-  - SonyCameraTests
   - UDPNIOTests
   - UDPPosixTests
   - TCPNIOTests
