@@ -57,6 +57,13 @@ private func jsonEncoder(_ configure: (JSONEncoder) -> Void = { _ in }) -> JSONE
 
 @Suite("Request")
 struct RequestTests {
+    @Test func headerIgnoresCaseAndTakesTheFirst() {
+        let request = Request(method: .GET, uri: "/", headers: [("X-Tag", "a"), ("x-tag", "b")], body: Data())
+        #expect(request.header("x-TAG") == "a")
+        #expect(request.headers.map(\.1) == ["a", "b"])
+        #expect(request.header("Cookie") == nil)
+    }
+
     @Test func pathStripsQuery() {
         #expect(Request(method: .GET, uri: "/search?q=swift", body: Data()).path == "/search")
     }
@@ -416,6 +423,24 @@ struct NIOServerTests {
 
         subscription.cancel()
         #expect(await refuses(request))
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func httpServerServe_passesRequestHeadersToTheHandler() async throws {
+        let router = Router<Void>.route(Route.get.path("echo").end) { _, request in .html(request.header("x-echo") ?? "missing") }
+        let (listening, events) = AsyncStream<HTTPServerListening>.makeStream()
+        let subscription = HTTPServer.serve(port: 0, router: router)
+            .run(())
+            .sink(receiveCompletion: { _ in events.finish() }, receiveValue: { events.yield($0) })
+        var iterator = listening.makeAsyncIterator()
+        let bound = try #require(await iterator.next())
+
+        var request = try URLRequest(url: #require(URL(string: "http://127.0.0.1:\(bound.port)/echo")))
+        request.timeoutInterval = 5
+        request.setValue("hello", forHTTPHeaderField: "X-Echo")
+        let (data, _) = try await URLSession.shared.data(for: request)
+        #expect(String(data: data, encoding: .utf8) == "hello")
+        subscription.cancel()
     }
 
     @Test(.timeLimit(.minutes(1)))
