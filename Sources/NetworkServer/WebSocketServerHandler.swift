@@ -133,7 +133,7 @@ func webSocketUpgrader<Env: Sendable>(
         },
         upgradePipelineHandler: { channel, head in
             guard let chosen = choose(head) else { return channel.close() }
-            let request = Request(method: head.method, uri: head.uri, body: Data())
+            let request = Request(method: head.method, uri: head.uri, headers: head.headers.map { ($0.name, $0.value) }, body: Data())
             return channel.eventLoop.makeCompletedFuture {
                 try channel.pipeline.syncOperations.addHandlers([
                     NIOWebSocketFrameAggregator(

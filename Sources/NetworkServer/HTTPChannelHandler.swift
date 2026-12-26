@@ -14,6 +14,7 @@ final class HTTPChannelHandler: ChannelInboundHandler, RemovableChannelHandler, 
     private let requestHandler: @Sendable (Request) -> Publisher<Response, ResponseError>
     private var method: HTTPMethod = .GET
     private var uri: String = "/"
+    private var headers: [(String, String)] = []
     private var body: [UInt8] = []
     /// The streamed body being written, cancelled when the client goes away. Only touched on the
     /// channel's event loop; closures that run elsewhere reach the context through `NIOLoopBound`,
@@ -30,11 +31,12 @@ final class HTTPChannelHandler: ChannelInboundHandler, RemovableChannelHandler, 
         case let .head(head):
             method = head.method
             uri = head.uri
+            headers = head.headers.map { ($0.name, $0.value) }
             body = []
         case let .body(buf):
             body.append(contentsOf: buf.readableBytesView)
         case .end:
-            let request = Request(method: method, uri: uri, body: Data(body))
+            let request = Request(method: method, uri: uri, headers: headers, body: Data(body))
             let publisher = requestHandler(request)
             let eventLoop = context.eventLoop
             let boundContext = NIOLoopBound(context, eventLoop: eventLoop)

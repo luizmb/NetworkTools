@@ -9,6 +9,8 @@ import NIOHTTP1
 public struct Request: Sendable {
     public let method: HTTPMethod
     public let uri: String
+    /// The header fields as received: in order, repeated names included.
+    public let headers: [(String, String)]
     public let body: Data
     /// `uri` up to the query string. Stored, since every route of a router matches against it.
     public let path: String
@@ -16,12 +18,23 @@ public struct Request: Sendable {
     public init(
         method: HTTPMethod,
         uri: String,
+        headers: [(String, String)] = [],
         body: Data
     ) {
         self.method = method
         self.uri = uri
+        self.headers = headers
         self.body = body
         path = String(uri.prefix(while: { $0 != "?" }))
+    }
+
+    /// The first value of a header. Names are case-insensitive (RFC 9110, section 5.1).
+    ///
+    /// ```swift
+    /// request.header("Authorization")
+    /// ```
+    public func header(_ name: String) -> String? {
+        headers.first { $0.0.caseInsensitiveCompare(name) == .orderedSame }?.1
     }
 
     public var queryParams: [String: String] {
