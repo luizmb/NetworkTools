@@ -60,7 +60,6 @@ jobs:
             --target AirPlay \
             --target PTP \
             --target PTPIP \
-            --target SonyCamera \
             --target MQTT \
             --target MQTTClient \
             --target MQTTBroker \

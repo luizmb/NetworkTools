@@ -49,7 +49,6 @@ let package = Package(
         .library(name: "PropertyList", targets: ["PropertyList"]),
         .library(name: "PTP", targets: ["PTP"]),
         .library(name: "PTPIP", targets: ["PTPIP"]),
-        .library(name: "SonyCamera", targets: ["SonyCamera"]),
         .library(name: "HTTPRouting", targets: ["HTTPRouting"]),
         .library(name: "MQTT", targets: ["MQTT"]),
         .library(name: "MQTTClient", targets: ["MQTTClient"]),
@@ -299,21 +298,6 @@ let package = Package(
                 .product(name: "FPMacros", package: "FP"),
             ] + rc
         ),
-        // Sony cameras over PTP/IP: vendor codes and operations, a pure driver for capture and live view,
-        // and discovery (Bonjour plus USB tethering) on Apple, Linux and Android.
-        .target(
-            name: "SonyCamera",
-            dependencies: [
-                "Core",
-                "PTPIP",
-                "TCP",
-                "BonjourService",
-                .product(name: "FP", package: "FP"),
-                .product(name: "FPMacros", package: "FP"),
-                .product(name: "Hourglass", package: "Hourglass"),
-                .product(name: "NIOCore", package: "swift-nio", condition: .when(platforms: [.linux, .android])),
-            ] + rc
-        ),
         .target(
             name: "HTTPRouting",
             dependencies: [
@@ -507,20 +491,6 @@ let package = Package(
                 "PTPIP",
                 "TCP",
                 .product(name: "FP", package: "FP"),
-            ] + rc
-        ),
-        .testTarget(
-            name: "SonyCameraTests",
-            dependencies: [
-                "BonjourService",
-                "Core",
-                "PTPIP",
-                "SonyCamera",
-                "TCP",
-                .target(name: "MDNS", condition: .when(platforms: [.linux, .android])),
-                .target(name: "UDP", condition: .when(platforms: [.linux, .android])),
-                .product(name: "FP", package: "FP"),
-                .product(name: "Hourglass", package: "Hourglass"),
             ] + rc
         ),
         .testTarget(

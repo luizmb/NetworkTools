@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+- **Breaking:** the `SonyCamera` module. A vendor's protocol belongs in the app that speaks it, so changes to it don't
+  make every other package update. `PTPIP` keeps what a driver needs: `PTPIPDriver`, `PTPLink`, the open code types and
+  ImageCaptureCore discovery.
+
+### Changed
+- `PTPImageCaptureDiscovery.cameras()` documents that iOS apps need `NSCameraUsageDescription`: without it iOS denies
+  control without asking, and no camera is ever found.
+
 ## [0.11.0] - 2026-12-23
 
 ### Added

@@ -7,7 +7,7 @@
 
 **[→ Full API Documentation](https://ios.lu/NetworkTools)**
 
-A suite of Swift packages for networking: HTTP client and server, WebSockets, Bonjour and mDNS, UDP and TCP transports, RTSP, RTP, PTP, AirPlay's wire formats, Sony cameras over PTP/IP, MQTT, and the codecs they share. Built on functional programming principles using [`FP`](https://github.com/luizmb/FP): every public API uses `Reader` for dependency injection, `Result` for error handling, and [ReactiveConcurrency](https://github.com/luizmb/ReactiveConcurrency)'s `Publisher` (a cold, lazy, composable async stream) for async work. Protocols are pure state machines and codecs; sockets, clocks and randomness are injected. No Combine, no force-unwraps, no `fatalError`, no silent failures.
+A suite of Swift packages for networking: HTTP client and server, WebSockets, Bonjour and mDNS, UDP and TCP transports, RTSP, RTP, PTP, AirPlay's wire formats, cameras over PTP/IP and USB, MQTT, and the codecs they share. Built on functional programming principles using [`FP`](https://github.com/luizmb/FP): every public API uses `Reader` for dependency injection, `Result` for error handling, and [ReactiveConcurrency](https://github.com/luizmb/ReactiveConcurrency)'s `Publisher` (a cold, lazy, composable async stream) for async work. Protocols are pure state machines and codecs; sockets, clocks and randomness are injected. No Combine, no force-unwraps, no `fatalError`, no silent failures.
 
 **Platforms:** macOS 14+, iOS 17+, tvOS 17+, watchOS 10+
 
@@ -31,7 +31,7 @@ A suite of Swift packages for networking: HTTP client and server, WebSockets, Bo
 - [Body codecs](#body-codecs) — binary property lists (`PropertyList`), HomeKit TLV8 (`TLV8`) and SDP session descriptions (`SDP`) — pure
 - [RTP](#rtp) — RTP and RTCP (RFC 3550): codecs, sender state machine, receiver statistics, sequence comparison, stream framing (RFC 4571) and a UDP sender
 - [PTP](#ptp) — IEEE 1588 Precision Time Protocol: codec, time transmitter and time receiver as pure state machines, and a session over `UDP` (AirPlay 2's clock)
-- [PTP/IP and Sony cameras](#ptpip-and-sony-cameras) — ISO 15740 over IP (`PTPIP`): codecs and a pure session machine with drivers; Sony's capture, download, live view and discovery (`SonyCamera`)
+- [PTP/IP cameras](#ptpip-cameras) — ISO 15740 over IP and USB (`PTPIP`): codecs and a pure session machine that runs a vendor's protocol as a driver
 - [MQTT](#mqtt) — MQTT 3.1.1 and 5: packet model and codec, client (`MQTTClient`), broker (`MQTTBroker`) and bridge (`MQTTBridge`) as pure state machines, and one target per transport (`MQTTNWConnection`, `MQTTNIO`, `MQTTWebSocket`)
 
 ---
@@ -68,7 +68,6 @@ Android on an emulator, Windows); ❌ means the product does nothing there.
 | **RTP** | ✅ | ✅ | ✅ | ✅ | RTP and RTCP codecs, sender, framing — pure; `RTPSession` sends over a `UDPTransport` (none runs on Windows yet) |
 | **PTP** | ✅ | ✅ | ✅ | ✅ | IEEE 1588 codec and state machines — pure; `PTPSession` runs over a `UDPTransport` (none runs on Windows yet) |
 | **PTPIP** | ✅ | ✅ | ✅ | ✅ | PTP/IP codecs, session machine and drivers — pure; sessions need a `TCPTransport` (none runs on Windows yet) |
-| **SonyCamera** | ✅ | ✅ | ✅ | ❌ | Sony operations and driver everywhere; discovery needs `BonjourService` (Apple, Linux, Android) |
 | **MQTT** | ✅ | ✅ | ✅ | ✅ | Packet model, codec, topic matching — pure |
 | **MQTTClient** | ✅ | ✅ | ✅ | ❌ | Connecting needs a transport below; none runs on Windows yet |
 | **MQTTBroker** | ✅ | ✅ | ✅ | ❌ | Accepting needs a listener below; none runs on Windows yet |
@@ -117,7 +116,6 @@ Add individual products to your targets as needed:
 .product(name: "SDP",             package: "NetworkTools"),
 .product(name: "PTP",             package: "NetworkTools"),
 .product(name: "PTPIP",           package: "NetworkTools"),
-.product(name: "SonyCamera",      package: "NetworkTools"),
 .product(name: "MQTT",            package: "NetworkTools"),
 .product(name: "MQTTClient",      package: "NetworkTools"),
 .product(name: "MQTTBroker",      package: "NetworkTools"),
@@ -1159,49 +1157,32 @@ PTPSession.timeTransmitter(PTPTimeTransmitterConfiguration(identity: identity), 
 
 ---
 
-## PTP/IP and Sony cameras
+## PTP/IP cameras
 
 ISO 15740 Picture Transfer Protocol over IP (CIPA DC-005), the protocol cameras speak on Wi-Fi and
 USB tethering (TCP port 15740). Unrelated to the IEEE 1588 `PTP` target above.
 
 ```swift
 import PTPIP
-import SonyCamera
 
 // Codec: Convert values, Result with specific errors.
 PTPIPCodec.decoder.run(bytes)                 // Result<PTPIPPacket, PTPIPDecodingError>
 PTPIPCodec.deviceInfoDecoder.run(dataPhase)   // Result<PTPIPDeviceInfo, PTPIPDecodingError>
 
-// A GUID drawn from the world's random numbers; keep it, Sony cameras ask once per GUID.
+// A GUID drawn from the world's random numbers; keep it, some cameras ask once per GUID.
 let ptpip = PTPIPWorld(transport: TCPTransport.nio.run(tcpWorld), entropy: entropy)
 PTPIPIdentity.generate(name: "PhotoCulling").run(ptpip)   // Publisher<PTPIPIdentity, Never>
 
-// A Sony session: commands in, events out. Live view streams at the rate of the ticks.
-PTPIP.session(
-    to: camera.endpoint,
-    identity: identity,
-    commands: Publisher.sequence([.startLiveView, .captureAndDownload])
-        .merge(with: SonyCommand.liveViewTicks(every: .milliseconds(33), clock: clock))
-)
-.run(ptpip)                             // Publisher<SonyEvent, PTPIPError>
-
-// Cameras on the network and behind USB tethering (Apple, Linux, Android).
-SonyDiscovery.discover().run(SonyDiscoveryWorld(
-    bonjour: bonjour,
-    ptpip: ptpip,
-    usbInterfaces: SonyUSBInterface.wired(queue: queue),   // Linux: .wired(every: .seconds(2), clock: clock)
-    clock: clock
-))                                            // Publisher<SonyDiscoveryEvent, Never>
+// Cameras over USB (iOS, macOS). iOS apps must declare NSCameraUsageDescription.
+PTPImageCaptureDiscovery.cameras()            // Publisher<PTPImageCaptureEvent, Never>
 ```
 
-- **Pure core:** `PTPIPSessionMachine` (handshake, transactions, data phases, probes) and
-  `SonyDriverMachine` (capture, waiting for the RAW, live view, closing) are `Stateful` steps. The
-  Sony driver runs inside the session's fold as a `PTPIPDriver`, so an `objectAdded` event queues
-  `GetObjectInfo` and then `GetObject` without any subject or actor.
-- **Injected:** sockets (`TCPTransport`), random numbers for GUIDs, the clock for live-view ticks
-  and probe timeouts, and the list of wired interfaces.
-- **Not yet checked against a camera:** the codecs and flows follow CIPA DC-005, libgphoto2 and
-  PhotoCulling's working code, and are tested against fake cameras.
+- **Pure core:** `PTPIPSessionMachine` (handshake, transactions, data phases, probes) is a `Stateful`
+  step, and so is a `PTPIPDriver`: a vendor's protocol, run inside the session's fold, so an event can
+  queue the next operation without any subject or actor.
+- **Vendor protocols live in the apps that need them.** `PTPIP` knows the standard; operation, event,
+  property and format codes are open types a vendor's codes extend.
+- **Injected:** sockets (`TCPTransport`) and random numbers for GUIDs.
 
 ---
 

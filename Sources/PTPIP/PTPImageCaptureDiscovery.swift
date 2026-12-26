@@ -51,6 +51,9 @@ public enum PTPImageCaptureDiscovery {
     /// The cameras ImageCaptureCore reaches, as they come and go. Subscribing starts an
     /// `ICDeviceBrowser` (on iOS, once the user grants control of cameras; if they don't, nothing is
     /// found); cancelling stops it. Never finishes by itself.
+    ///
+    /// An iOS app must declare `NSCameraUsageDescription` in its Info.plist. Without it iOS denies control of cameras
+    /// without asking anyone, and this never emits.
     public static func cameras() -> Publisher<PTPImageCaptureEvent, Never> {
         Publisher { continuation in
             let browser = await MainActor.run { CameraBrowser(report: { continuation.yield($0) }) }
@@ -70,7 +73,7 @@ public extension PTPLink {
     /// ```swift
     /// PTPLink.imageCapture(opening: camera)
     ///     .mapError { PTPIPError.connection(.command, $0) }
-    ///     .flatMap { link in link.sony(commands: commands) }
+    ///     .flatMap { link in driver.session(over: link, commands: commands) }
     /// ```
     static func imageCapture(opening camera: PTPImageCaptureCamera) -> Publisher<PTPLink, TCPError> {
         .future { () async -> Result<PTPLink, TCPError> in

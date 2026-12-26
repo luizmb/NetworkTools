@@ -6,7 +6,7 @@ import ReactiveConcurrency
 import TCP
 
 /// A PTP session over a transport that carries whole operations instead of bytes, such as USB
-/// through ImageCaptureCore. A ``PTPIPDriver`` (``PTPIPDriver/sony`` among them) runs over it with
+/// through ImageCaptureCore. A ``PTPIPDriver`` runs over it with
 /// ``PTPIPDriver/session(over:commands:)`` as it runs over PTP/IP.
 ///
 /// Failures use ``TCPError`` so they surface as the existing ``PTPIPError/connection(_:_:)``:

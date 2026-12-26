@@ -20,7 +20,7 @@ Not to be confused with the `PTP` target, which is IEEE 1588 time sync.
 - **Drivers** put a protocol on top: a ``PTPIPDriver`` is another pure step that turns the
   caller's commands and the session's events into operations and outputs. The session folds it
   into the same state, so an event can queue the next operation without any feedback channel.
-  `SonyCamera` is a driver.
+  A vendor's protocol, in the app that needs it, is a driver.
 
 ```swift
 let world = PTPIPWorld(transport: TCPTransport.nio.run(tcpWorld), entropy: entropy)
