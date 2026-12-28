@@ -1,5 +1,5 @@
 {
-  "originHash" : "fe8ab0e4e96de3efde500c25bfd65ccb45d6029dfe27c88ce3df7f64335f1297",
+  "originHash" : "58b84cbc88650989ca7964a32879b9c71968e75ada9f3b017f2dbb1e22d3c9d2",
   "pins" : [
     {
       "identity" : "fp",
@@ -24,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/luizmb/ReactiveConcurrency.git",
       "state" : {
-        "revision" : "824590817c1061a5257d74916f4552852b4c4818",
-        "version" : "3.0.0"
+        "revision" : "177665d4ce3098f0148e08faec70e9a51c8112eb",
+        "version" : "3.1.0"
       }
     },
     {
